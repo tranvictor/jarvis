@@ -23,6 +23,15 @@ func Watch(ctx context.Context, _ ui.UI, l *Loader, b *Book) error {
 		}
 	}
 
+	var keys <-chan byte
+	if screen.cursor {
+		restore, ch := readWatchKeys()
+		if restore != nil {
+			defer restore()
+			keys = ch
+		}
+	}
+
 	b.Live = true
 	painted := false
 	paint := func() {
@@ -103,6 +112,22 @@ func Watch(ctx context.Context, _ ui.UI, l *Loader, b *Book) error {
 				paint()
 			}
 			return nil
+		case key, ok := <-keys:
+			if !ok {
+				keys = nil
+				continue
+			}
+			moved, quit := screen.applyKey(key)
+			if quit {
+				if !painted {
+					paint()
+				}
+				return nil
+			}
+			if moved {
+				paint()
+				dirty = false
+			}
 		case ev, ok := <-evCh:
 			if !ok || ev.Err != nil {
 				if sock != nil {

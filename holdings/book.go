@@ -563,12 +563,12 @@ func subscript(n int) string {
 	return b.String()
 }
 
-// priceFractionWidth is the widest text after the dot. Padding shorter
+// fractionWidth is the widest text after the dot. Padding shorter
 // fractions to it puts every decimal point in one column.
-func priceFractionWidth(ps []*Position) int {
+func fractionWidth(ps []*Position, raw func(*Position) string) int {
 	max := 0
 	for _, p := range ps {
-		_, frac, ok := formatPriceParts(p.markedPrice())
+		_, frac, ok := formatPriceParts(raw(p))
 		if !ok {
 			continue
 		}
@@ -579,8 +579,39 @@ func priceFractionWidth(ps []*Position) int {
 	return max
 }
 
-func priceText(raw string, tick int, fracWidth int) (string, ui.Severity) {
+func priceFractionWidth(ps []*Position) int {
+	return fractionWidth(ps, func(p *Position) string { return p.markedPrice() })
+}
+
+func amountFractionWidth(ps []*Position) int {
+	return fractionWidth(ps, func(p *Position) string { return p.Amount })
+}
+
+// decimalText is the shared amount and price figure: thousands separators,
+// three digits after the dot, and a subscript zero-count under 0.001.
+// Shorter fractions are padded so the dots share a column.
+func decimalText(raw string, fracWidth int) (string, bool) {
 	whole, frac, ok := formatPriceParts(raw)
+	if !ok {
+		return "", false
+	}
+	pad := fracWidth - runewidth.StringWidth(frac)
+	if pad < 0 {
+		pad = 0
+	}
+	return whole + "." + frac + strings.Repeat(" ", pad), true
+}
+
+func amountText(raw string, fracWidth int) string {
+	text, ok := decimalText(raw, fracWidth)
+	if !ok {
+		return "—"
+	}
+	return text
+}
+
+func priceText(raw string, tick int, fracWidth int) (string, ui.Severity) {
+	text, ok := decimalText(raw, fracWidth)
 	if !ok {
 		return "—", ui.SeverityMuted
 	}
@@ -594,11 +625,7 @@ func priceText(raw string, tick int, fracWidth int) (string, ui.Severity) {
 		glyph = glyphDown + " "
 		sev = ui.SeverityError
 	}
-	pad := fracWidth - runewidth.StringWidth(frac)
-	if pad < 0 {
-		pad = 0
-	}
-	return glyph + whole + "." + frac + strings.Repeat(" ", pad), sev
+	return glyph + text, sev
 }
 
 func moneyText(v float64, tick int, reserve bool) (string, ui.Severity) {

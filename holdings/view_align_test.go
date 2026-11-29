@@ -47,7 +47,7 @@ func TestValueColumnRightAligns(t *testing.T) {
 			t.Fatalf("cell %d is not flush right: %q\n%s", i, cell, plain)
 		}
 	}
-	// A repeated chain name is blanked, and the amount column stays left.
+	// A repeated chain name is blanked. The amount column uses the price figure.
 	if !strings.Contains(plain, "USDC") || !strings.Contains(plain, "12,345") {
 		t.Fatalf("row content missing:\n%s", plain)
 	}

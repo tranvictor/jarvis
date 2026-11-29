@@ -128,11 +128,55 @@ func TestLiveScreenKeepsATallFrameInsideTheTerminal(t *testing.T) {
 	if screen[0] != lines[0] {
 		t.Fatalf("header moved: %#v", screen)
 	}
-	if !strings.Contains(screen[6], "lines hidden") {
-		t.Fatalf("tall frame was not clipped: %#v", screen)
+	if screen[1] != "row-00" || screen[6] != "row-05" {
+		t.Fatalf("asset window is not the top rows: %#v", screen)
 	}
 	if screen[7] != "live · heartbeat 1s" {
 		t.Fatalf("status line missing: %#v", screen)
+	}
+	if s.nudge(-1) {
+		t.Fatal("k at the top scrolled")
+	}
+	if moved, quit := s.applyKey('j'); quit || !moved {
+		t.Fatal("j did not scroll")
+	}
+	buf.Reset()
+	s.paint(strings.Join(lines, "\n"))
+	screen = applyMoves(t, screen, buf.String(), 8)
+	if screen[0] != lines[0] || screen[7] != "live · heartbeat 1s" {
+		t.Fatalf("header or status moved with j: %#v", screen)
+	}
+	if screen[1] != "row-01" || screen[6] != "row-06" {
+		t.Fatalf("j did not move one asset line: %#v", screen)
+	}
+	if moved, quit := s.applyKey('K'); quit || !moved {
+		t.Fatal("K did not scroll up")
+	}
+	buf.Reset()
+	s.paint(strings.Join(lines, "\n"))
+	screen = applyMoves(t, screen, buf.String(), 8)
+	if screen[1] != "row-00" {
+		t.Fatalf("K did not return to the top: %#v", screen)
+	}
+	for {
+		moved, quit := s.applyKey('J')
+		if quit || !moved {
+			break
+		}
+	}
+	buf.Reset()
+	s.paint(strings.Join(lines, "\n"))
+	screen = applyMoves(t, screen, buf.String(), 8)
+	if screen[6] != "row-39" || screen[7] != "live · heartbeat 1s" {
+		t.Fatalf("bottom window wrong: %#v", screen)
+	}
+	if moved, quit := s.applyKey('j'); quit || moved {
+		t.Fatal("j at the bottom scrolled")
+	}
+	fit := &liveScreen{out: &bytes.Buffer{}, cursor: true, rows: 50, cols: 40}
+	fit.paint(strings.Join(lines, "\n"))
+	if fit.nudge(1) || fit.nudge(-1) {
+		t.Fatal("a frame that fits scrolled")
 	}
 	for _, row := range screen {
 		if ui.VisibleWidth(row) >= 40 {

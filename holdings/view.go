@@ -59,12 +59,12 @@ func Render(u ui.UI, b *Book) {
 	}
 }
 
-// columnAlign right-aligns value and price. Price cells share a fractional
-// width, so the right edge is also the decimal column.
+// columnAlign right-aligns amount, value and price. Amount and price cells
+// share a fractional width, so the right edge is also the decimal column.
 func columnAlign(headers []string) []ui.ColAlign {
 	align := make([]ui.ColAlign, len(headers))
 	for i, h := range headers {
-		if h == "value" || h == "price" {
+		if h == "amount" || h == "value" || h == "price" {
 			align[i] = ui.AlignRight
 		}
 	}
@@ -142,9 +142,10 @@ func headerName(b *Book) string {
 func visibleRows(b *Book, now time.Time) ([][]ui.TableCell, int) {
 	listed, omitted := listedPositions(b)
 	fracWidth := priceFractionWidth(listed)
+	amtWidth := amountFractionWidth(listed)
 	rows := make([][]ui.TableCell, 0, len(listed))
 	for _, p := range listed {
-		rows = append(rows, rowFor(b, p, now, fracWidth))
+		rows = append(rows, rowFor(b, p, now, fracWidth, amtWidth))
 	}
 	return rows, omitted
 }
@@ -204,7 +205,7 @@ func exitPayloadLine(p *Position) string {
 	return label + "  " + string(raw)
 }
 
-func rowFor(b *Book, p *Position, now time.Time, fracWidth int) []ui.TableCell {
+func rowFor(b *Book, p *Position, now time.Time, fracWidth, amtWidth int) []ui.TableCell {
 	tick := windowTick(p.Change24h)
 	value := ui.TCS("—", ui.SeverityMuted)
 	if p.Value != nil {
@@ -221,7 +222,7 @@ func rowFor(b *Book, p *Position, now time.Time, fracWidth int) []ui.TableCell {
 	row := []ui.TableCell{
 		ui.TC(p.ChainName),
 		ui.TC(displaySymbol(p)),
-		ui.TC(jarviscommon.CompactAmount(p.Amount)),
+		ui.TC(amountText(p.Amount, amtWidth)),
 		value,
 		ui.TCS(px, priceSev),
 		ui.TCS(pct, pctSev),
