@@ -80,19 +80,17 @@ func TestMEVProtectedBroadcast(t *testing.T) {
 
 	report := &mevReport{}
 	t.Cleanup(func() {
-		path := "/opt/cursor/artifacts/mev-broadcast-report.json"
-		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-			t.Errorf("artifact dir: %s", err)
-			return
-		}
 		body, err := json.MarshalIndent(report, "", "  ")
 		if err != nil {
 			t.Errorf("artifact json: %s", err)
 			return
 		}
-		if err := os.WriteFile(path, append(body, '\n'), 0o644); err != nil {
+		path, err := writeMEVReport(append(body, '\n'), dir)
+		if err != nil {
 			t.Errorf("write artifact: %s", err)
+			return
 		}
+		t.Logf("mev broadcast report: %s", path)
 	})
 
 	t.Run("false is not protected", func(t *testing.T) {
@@ -492,6 +490,25 @@ func TestMEVProtectedBroadcast(t *testing.T) {
 			t.Fatalf("saved nodes = %+v", reloaded.Nodes)
 		}
 	})
+}
+
+// writeMEVReport stores body in /opt/cursor/artifacts when that directory
+// exists and the write succeeds. Otherwise it stores body under fallbackDir.
+// A missing or unwritable /opt/cursor is not an error.
+func writeMEVReport(body []byte, fallbackDir string) (string, error) {
+	const name = "mev-broadcast-report.json"
+	const preferredDir = "/opt/cursor/artifacts"
+	if info, err := os.Stat(preferredDir); err == nil && info.IsDir() {
+		path := filepath.Join(preferredDir, name)
+		if err := os.WriteFile(path, body, 0o644); err == nil {
+			return path, nil
+		}
+	}
+	path := filepath.Join(fallbackDir, name)
+	if err := os.WriteFile(path, body, 0o644); err != nil {
+		return "", err
+	}
+	return path, nil
 }
 
 func snapshotHits(hits *[]mevHit) []mevHit {
