@@ -6,15 +6,14 @@ import (
 	"io"
 	"math/big"
 	"sync"
-	"time"
 
 	"github.com/ethereum/go-ethereum/accounts"
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/golang/protobuf/proto"
 
+	"github.com/ethereum/hid"
 	"github.com/tranvictor/jarvis/util/account/trezoreum/trezor"
-	"github.com/tranvictor/jarvis/util/account/usb"
 )
 
 const (
@@ -34,7 +33,7 @@ var (
 
 type Trezoreum struct {
 	core         *TrezorDriver
-	dev          usb.Device
+	dev          hid.Device
 	devmu        sync.Mutex
 	features     *trezor.Features
 	expectedAddr common.Address
@@ -183,20 +182,22 @@ func (self *Trezoreum) closeDevice() {
 }
 
 func drainDevice(dev io.ReadWriter) {
-	tr, ok := dev.(usb.TimeoutReader)
+	tr, ok := dev.(interface {
+		ReadTimeout(b []byte, timeout int) (int, error)
+	})
 	if !ok || dev == nil {
 		return
 	}
 	buf := make([]byte, 64)
 	for i := 0; i < 32; i++ {
-		n, err := tr.ReadTimeout(buf, 20*time.Millisecond)
+		n, err := tr.ReadTimeout(buf, 20)
 		if n == 0 || err != nil {
 			return
 		}
 	}
 }
 
-func (self *Trezoreum) GetDevice() ([]usb.DeviceInfo, error) {
+func (self *Trezoreum) GetDevice() ([]hid.DeviceInfo, error) {
 	// vendor := VendorIDWithHID
 	// productIDs := ProductIDsWithHID
 	// usageID := UsageIDWIthHID
@@ -207,9 +208,9 @@ func (self *Trezoreum) GetDevice() ([]usb.DeviceInfo, error) {
 	usageID := UsageIDWIthWebUSB
 	endpointID := EndPointIDWithWebUSB
 
-	devices := []usb.DeviceInfo{}
+	devices := []hid.DeviceInfo{}
 
-	infos, err := usb.Enumerate(vendor, 0)
+	infos, err := hid.Enumerate(vendor, 0)
 	if err != nil {
 		return devices, err
 	}

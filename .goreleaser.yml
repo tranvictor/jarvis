@@ -8,10 +8,10 @@ before:
 
 builds:
   # Every target MUST be built with cgo enabled. The USB / HID layer that talks
-  # to Ledger and Trezor devices (util/account/usb) has two implementations
+  # to Ledger and Trezor devices (github.com/ethereum/hid) has two implementations
   # selected by build tags: the real hidapi/libusb bindings (cgo) and a silent
-  # no-op stub (util/account/usb/usb_disabled.go) used when CGO_ENABLED=0. A
-  # cgo-less binary compiles and runs fine but `usb.Enumerate` always returns
+  # no-op stub (hid_disabled.go) used when CGO_ENABLED=0. A
+  # cgo-less binary compiles and runs fine but `hid.Enumerate` always returns
   # zero devices, so hardware wallets can NEVER be found. Cross-compiling
   # without setting CC defaults CGO_ENABLED=0, which is exactly how the broken
   # darwin/amd64 + windows bottles shipped. Each build below pins a real cross

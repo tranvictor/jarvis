@@ -14,8 +14,8 @@ import (
 
 	"github.com/tranvictor/jarvis/ui"
 
+	kusb "github.com/ethereum/hid"
 	jarviscommon "github.com/tranvictor/jarvis/common"
-	kusb "github.com/tranvictor/jarvis/util/account/usb"
 )
 
 // deviceWaitTimeout is how long we block Unlock() waiting for the
