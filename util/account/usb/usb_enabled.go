@@ -13,6 +13,7 @@
 // You should have received a copy of the GNU Lesser General Public License along
 // with the library. If not, see <http://www.gnu.org/licenses/>.
 
+//go:build (freebsd && cgo) || (linux && cgo) || (darwin && !ios && cgo) || (windows && cgo)
 // +build freebsd,cgo linux,cgo darwin,!ios,cgo windows,cgo
 
 package usb
@@ -26,25 +27,19 @@ import (
 // for enumeration, causing crashes if called concurrently.
 //
 // For more details, see:
-//   https://developer.apple.com/documentation/iokit/1438371-iohidmanagersetdevicematching
-//   > "subsequent calls will cause the hid manager to release previously enumerated devices"
+//
+//	https://developer.apple.com/documentation/iokit/1438371-iohidmanagersetdevicematching
+//	> "subsequent calls will cause the hid manager to release previously enumerated devices"
 var enumerateLock sync.Mutex
-
-// Supported returns whether this platform is supported by the USB library or not.
-// The goal of this method is to allow programatically handling platforms that do
-// not support USB and not having to fall back to build constraints.
-func Supported() bool {
-	return true
-}
 
 // Enumerate returns a list of all the USB devices attached to the system which
 // match the vendor and product id:
-//  - If the vendor id is set to 0 then any vendor matches.
-//  - If the product id is set to 0 then any product matches.
-//  - If the vendor and product id are both 0, all devices are returned.
+//   - If the vendor id is set to 0 then any vendor matches.
+//   - If the product id is set to 0 then any product matches.
+//   - If the vendor and product id are both 0, all devices are returned.
 //
-// For any device that is HID capable, the enumeration will return an interface
-// to the HID endpoints. For pure raw USB access, please use EnumerateRaw.
+// For any device that is HID capable, the enumeration returns an interface
+// to the HID endpoints alongside the raw USB devices.
 func Enumerate(vendorID uint16, productID uint16) ([]DeviceInfo, error) {
 	enumerateLock.Lock()
 	defer enumerateLock.Unlock()
@@ -60,30 +55,6 @@ func Enumerate(vendorID uint16, productID uint16) ([]DeviceInfo, error) {
 		return nil, err
 	}
 	return append(raws, hids...), nil
-}
-
-// EnumerateRaw returns a list of all the USB devices attached to the system which
-// match the vendor and product id:
-//  - If the vendor id is set to 0 then any vendor matches.
-//  - If the product id is set to 0 then any product matches.
-//  - If the vendor and product id are both 0, all devices are returned.
-func EnumerateRaw(vendorID uint16, productID uint16) ([]DeviceInfo, error) {
-	enumerateLock.Lock()
-	defer enumerateLock.Unlock()
-
-	return enumerateRaw(vendorID, productID)
-}
-
-// EnumerateHid returns a list of all the HID devices attached to the system which
-// match the vendor and product id:
-//  - If the vendor id is set to 0 then any vendor matches.
-//  - If the product id is set to 0 then any product matches.
-//  - If the vendor and product id are both 0, all devices are returned.
-func EnumerateHid(vendorID uint16, productID uint16) ([]DeviceInfo, error) {
-	enumerateLock.Lock()
-	defer enumerateLock.Unlock()
-
-	return enumerateHid(vendorID, productID)
 }
 
 // Open connects to a previsouly discovered USB device.

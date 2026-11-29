@@ -18,7 +18,7 @@ func TestUint64FromJSONID(t *testing.T) {
 		t.Run(c.raw, func(t *testing.T) {
 			var raw json.RawMessage
 			_ = json.Unmarshal([]byte(c.raw), &raw)
-			n, err := uint64FromJSONID(raw)
+			n, err := Uint64FromJSONID(raw)
 			if err != nil {
 				t.Fatal(err)
 			}

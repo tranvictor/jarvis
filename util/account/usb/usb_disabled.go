@@ -13,35 +13,15 @@
 // You should have received a copy of the GNU Lesser General Public License along
 // with the library. If not, see <http://www.gnu.org/licenses/>.
 
+//go:build (!freebsd && !linux && !darwin && !windows) || ios || !cgo
 // +build !freebsd,!linux,!darwin,!windows ios !cgo
 
 package usb
-
-// Supported returns whether this platform is supported by the USB library or not.
-// The goal of this method is to allow programatically handling platforms that do
-// not support USB and not having to fall back to build constraints.
-func Supported() bool {
-	return false
-}
 
 // Enumerate returns a list of all the USB devices attached to the system which
 // match the vendor and product id. On platforms that this file implements the
 // function is a noop and returns an empty list always.
 func Enumerate(vendorID uint16, productID uint16) ([]DeviceInfo, error) {
-	return nil, nil
-}
-
-// EnumerateRaw returns a list of all the USB devices attached to the system which
-// match the vendor and product id. On platforms that this file implements the
-// function is a noop and returns an empty list always.
-func EnumerateRaw(vendorID uint16, productID uint16) ([]DeviceInfo, error) {
-	return nil, nil
-}
-
-// EnumerateHid returns a list of all the HID devices attached to the system which
-// match the vendor and product id. On platforms that this file implements the
-// function is a noop and returns an empty list always.
-func EnumerateHid(vendorID uint16, productID uint16) ([]DeviceInfo, error) {
 	return nil, nil
 }
 

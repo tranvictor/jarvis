@@ -31,11 +31,10 @@ package usb
 	#cgo windows LDFLAGS: -lsetupapi
 	#cgo freebsd CFLAGS: -DOS_FREEBSD
 	#cgo freebsd LDFLAGS: -lusb
-	#cgo openbsd CFLAGS: -DOS_OPENBSD
 
 	#include "libusb.h"
 
-	#if defined(OS_LINUX) || defined(OS_DARWIN) || defined(DOS_FREEBSD) || defined(OS_OPENBSD)
+	#if defined(OS_LINUX) || defined(OS_DARWIN)
 		#include <poll.h>
 		#include "os/threads_posix.c"
 		#include "os/poll_posix.c"
@@ -55,8 +54,6 @@ package usb
 		#include "os/windows_winusb.c"
 	#elif OS_FREEBSD
 		#include <libusb.h>
-	#elif DOS_OPENBSD
-		#include "os/openbsd_usb.c"
 	#endif
 
 	#ifndef OS_FREEBSD

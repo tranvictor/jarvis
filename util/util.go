@@ -239,15 +239,6 @@ func resolveTxNetwork(captured, defaultNetwork string) string {
 	return name
 }
 
-// ScanForTxHashes is ScanForTxs dropping the network names.
-func ScanForTxHashes(para string) []string {
-	_, hashes := ScanForTxs(para, "")
-	if hashes == nil {
-		return []string{}
-	}
-	return hashes
-}
-
 func ScanForAddresses(para string) []string {
 	re := regexp.MustCompile("0x[0-9a-fA-F]{40}([^0-9a-fA-F]|$)")
 	result := re.FindAllString(para, -1)

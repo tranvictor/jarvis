@@ -30,7 +30,6 @@ package usb
 #cgo windows CFLAGS: -DOS_WINDOWS
 #cgo windows LDFLAGS: -lsetupapi
 #cgo freebsd CFLAGS: -DOS_FREEBSD
-#cgo openbsd CFLAGS: -DOS_OPENBSD
 
 #include <stdlib.h>
 #include "hidapi.h"
@@ -42,8 +41,6 @@ package usb
 #elif OS_WINDOWS
 	#include "hidapi/windows/hid.c"
 #elif OS_FREEBSD
-	#include "hidapi/libusb/hid.c"
-#elif DOS_OPENBSD
 	#include "hidapi/libusb/hid.c"
 #endif
 */
