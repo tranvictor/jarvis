@@ -8,6 +8,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	"github.com/charmbracelet/x/ansi"
 	runewidth "github.com/mattn/go-runewidth"
 	"github.com/tranvictor/jarvis/ui"
 	"golang.org/x/term"
@@ -24,6 +25,9 @@ type liveScreen struct {
 	rows, cols int
 	prev       []string
 	exitFrame  string
+	// scroll is how many asset lines are hidden above the window.
+	// maxScroll is the furthest that window can move.
+	scroll, maxScroll int
 }
 
 func newLiveScreen(out io.Writer) *liveScreen {
@@ -36,6 +40,34 @@ func cursorMotionOK() bool {
 	}
 	name := strings.TrimSpace(os.Getenv("TERM"))
 	return name != "" && name != "dumb"
+}
+
+// readWatchKeys puts stdin in raw mode and reports each byte. The restore
+// func puts the terminal back. A non-terminal stdin is left alone.
+func readWatchKeys() (restore func(), keys <-chan byte) {
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return nil, nil
+	}
+	state, err := term.MakeRaw(fd)
+	if err != nil {
+		return nil, nil
+	}
+	ch := make(chan byte, 16)
+	go func() {
+		buf := make([]byte, 16)
+		for {
+			n, err := os.Stdin.Read(buf)
+			for i := 0; i < n; i++ {
+				ch <- buf[i]
+			}
+			if err != nil {
+				close(ch)
+				return
+			}
+		}
+	}()
+	return func() { _ = term.Restore(fd, state) }, ch
 }
 
 func (s *liveScreen) measure() (rows, cols int) {
@@ -89,7 +121,7 @@ func (s *liveScreen) paint(frame string) {
 	if s.alt {
 		s.exitFrame = frame
 	}
-	vis := viewport(lines, cols, rows)
+	vis := s.window(lines, cols, rows)
 	var b bytes.Buffer
 	n := len(vis)
 	if n > rows {
@@ -120,35 +152,166 @@ func frameLines(frame string) []string {
 	return strings.Split(frame, "\n")
 }
 
-// viewport fits the frame onto the screen. Each line stays one column
+// window fits the frame onto the screen. Each line stays one column
 // short of the width, so the terminal never wraps it and a following
 // cursor move cannot skip a row. A frame taller than the screen keeps
-// the top and the last line (the live status) and says how many lines
-// were left out.
-func viewport(lines []string, cols, rows int) []string {
+// the header and the status line, and shows a window of the asset rows.
+// scroll chooses the first asset line in that window.
+func (s *liveScreen) window(lines []string, cols, rows int) []string {
 	max := cols - 1
 	if max < 1 {
 		max = 1
 	}
-	var vis []string
-	for _, ln := range lines {
-		vis = append(vis, wrapCols(ln, max)...)
+	head, assets, foot := splitAssetFrame(lines)
+	h := wrapLines(head, max)
+	a := wrapLines(assets, max)
+	f := wrapLines(foot, max)
+	vis, scroll, maxScroll := fitScroll(h, a, f, s.scroll, rows, max)
+	s.scroll = scroll
+	s.maxScroll = maxScroll
+	return vis
+}
+
+// nudge moves the asset window by delta lines. It does nothing at the
+// top, at the bottom, and when every asset row already fits.
+func (s *liveScreen) nudge(delta int) bool {
+	if delta == 0 || s.maxScroll <= 0 {
+		return false
 	}
-	if rows < 1 || len(vis) <= rows {
-		return vis
+	next := s.scroll + delta
+	if next < 0 {
+		next = 0
+	}
+	if next > s.maxScroll {
+		next = s.maxScroll
+	}
+	if next == s.scroll {
+		return false
+	}
+	s.scroll = next
+	return true
+}
+
+// applyKey handles watch-mode keys. j and J move down one asset line,
+// k and K move up one. Ctrl-C quits.
+func (s *liveScreen) applyKey(b byte) (moved, quit bool) {
+	switch b {
+	case 'j', 'J':
+		return s.nudge(1), false
+	case 'k', 'K':
+		return s.nudge(-1), false
+	case 3:
+		return false, true
+	default:
+		return false, false
+	}
+}
+
+// splitAssetFrame divides a frame into the fixed header, the asset rows,
+// and the fixed footer. The footer ends with the status line. A table
+// keeps its column header with the header and its bottom border with the
+// footer. A frame with no table treats the first line as the header and
+// the last line as the status.
+func splitAssetFrame(lines []string) (header, assets, footer []string) {
+	if len(lines) == 0 {
+		return nil, nil, nil
+	}
+	top := -1
+	for i, ln := range lines {
+		if strings.HasPrefix(ansi.Strip(ln), "┌") {
+			top = i
+			break
+		}
+	}
+	if top < 0 {
+		if len(lines) == 1 {
+			return lines, nil, nil
+		}
+		return lines[:1], lines[1 : len(lines)-1], lines[len(lines)-1:]
+	}
+	rule := -1
+	bottom := -1
+	for i := top + 1; i < len(lines); i++ {
+		plain := ansi.Strip(lines[i])
+		if strings.HasPrefix(plain, "└") {
+			bottom = i
+			break
+		}
+		if rule < 0 && strings.HasPrefix(plain, "├") {
+			rule = i
+		}
+	}
+	if bottom < 0 {
+		if len(lines) == 1 {
+			return lines, nil, nil
+		}
+		return lines[:1], lines[1 : len(lines)-1], lines[len(lines)-1:]
+	}
+	if rule < 0 || rule >= bottom {
+		return lines[:top+1], lines[top+1 : bottom], lines[bottom:]
+	}
+	return lines[:rule+1], lines[rule+1 : bottom], lines[bottom:]
+}
+
+func wrapLines(lines []string, max int) []string {
+	var out []string
+	for _, ln := range lines {
+		out = append(out, wrapCols(ln, max)...)
+	}
+	return out
+}
+
+// fitScroll keeps the header and the footer on screen and windows the
+// asset lines. A book that fits is returned whole, with no scroll range.
+func fitScroll(header, assets, footer []string, scroll, rows, maxWidth int) (vis []string, used, maxScroll int) {
+	if rows < 1 || len(header)+len(assets)+len(footer) <= rows {
+		return joinParts(header, assets, footer), 0, 0
 	}
 	if rows == 1 {
-		return []string{truncateCols(vis[0], max)}
+		first := header
+		if len(first) == 0 {
+			first = assets
+		}
+		if len(first) == 0 {
+			first = footer
+		}
+		if len(first) == 0 {
+			return nil, 0, 0
+		}
+		return []string{truncateCols(first[0], maxWidth)}, 0, 0
 	}
-	tail := vis[len(vis)-1]
-	if rows == 2 {
-		note := truncateCols(fmt.Sprintf("… %d lines hidden", len(vis)-1), max)
-		return []string{note, tail}
+	budget := rows - len(header) - len(footer)
+	if budget < 1 {
+		var status []string
+		if len(footer) > 0 {
+			status = []string{truncateCols(footer[len(footer)-1], maxWidth)}
+		}
+		room := rows - len(status)
+		head := header
+		if room < len(head) {
+			if room < 0 {
+				room = 0
+			}
+			head = head[:room]
+		}
+		return joinParts(head, nil, status), 0, 0
 	}
-	hidden := len(vis) - (rows - 1)
-	note := truncateCols(fmt.Sprintf("… %d lines hidden", hidden), max)
-	head := append([]string{}, vis[:rows-2]...)
-	return append(head, note, tail)
+	maxScroll = len(assets) - budget
+	if scroll < 0 {
+		scroll = 0
+	}
+	if scroll > maxScroll {
+		scroll = maxScroll
+	}
+	return joinParts(header, assets[scroll:scroll+budget], footer), scroll, maxScroll
+}
+
+func joinParts(header, assets, footer []string) []string {
+	vis := make([]string, 0, len(header)+len(assets)+len(footer))
+	vis = append(vis, header...)
+	vis = append(vis, assets...)
+	vis = append(vis, footer...)
+	return vis
 }
 
 func wrapCols(s string, max int) []string {

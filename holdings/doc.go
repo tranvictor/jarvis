@@ -17,8 +17,10 @@
 //   - Buy and sell differ. The mark is the sell side. Settlement is next.
 //     The balance row's price is last and labeled indicative. The price
 //     column shows that mark's price to three digits after the dot, with
-//     the decimal points in one column. Under 0.001 the leading zeros are
-//     a subscript count and three significant digits follow. ▲ and ▼ on
+//     the decimal points in one column. The amount column uses that same
+//     figure, so its dots share a column too. Under 0.001 the leading
+//     zeros are a subscript count and three significant digits follow.
+//     ▲ and ▼ on
 //     value and price follow stats["24h"].priceChangePercent, the same
 //     sign as the 24h column. A null percent has no arrow. A move under
 //     0.05% is flat.
@@ -42,7 +44,10 @@
 //   - More than 200 streams: both kinds stay on the largest holdings and
 //     the rest wait for the REST refresh.
 //   - --watch on a terminal takes one screen and rewrites only the lines
-//     that changed. A frame taller than the screen keeps the top and the
-//     status line. A pipe or TERM=dumb prints the whole frame.
+//     that changed. j and k, and J and K, scroll the asset rows one line
+//     when the book is taller than the screen. The header and the status
+//     line stay put. At the top, k does nothing. At the bottom, j does
+//     nothing. A book that already fits does not scroll. Quit prints the
+//     full book once. A pipe or TERM=dumb prints the whole frame.
 //   - JSON carries signed percents and full addresses, and no glyphs.
 package holdings
