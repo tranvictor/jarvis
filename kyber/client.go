@@ -45,9 +45,6 @@ func NewClientFromEnv() (*Client, error) {
 	}, nil
 }
 
-// Base returns the API origin the client is calling.
-func (c *Client) Base() string { return c.base }
-
 type apiError struct {
 	Status int
 	Path   string

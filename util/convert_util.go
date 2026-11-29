@@ -139,12 +139,7 @@ func ConvertParamStrToTupleType(
 		field := t.TupleType.Field(i)
 		jarviscommon.DebugPrintf("Input for field %s (%s): %s\n", field.Name, field.Type, inputElems[i])
 
-		fieldName := ""
-		if t.TupleElems[i].T == abi.AddressTy {
-			// TODO: handle token-name resolution for address-typed tuple fields
-		}
-
-		value, err := ConvertParamStrToType(fieldName, *t.TupleElems[i], inputElems[i], network)
+		value, err := ConvertParamStrToType("", *t.TupleElems[i], inputElems[i], network)
 		if err != nil {
 			return nil, fmt.Errorf(
 				"couldn't parse field %d (%s), index %d with input \"%s\": %w",

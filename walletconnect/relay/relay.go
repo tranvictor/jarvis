@@ -334,7 +334,7 @@ func (c *Client) readLoop() {
 
 		if frame.Method == "" {
 			// Response to one of our irn_* calls.
-			idU64, err := uint64FromJSONID(frame.ID)
+			idU64, err := Uint64FromJSONID(frame.ID)
 			if err != nil {
 				c.fail(fmt.Errorf("decode relay response id: %w (raw=%s)", err, string(data)))
 				return
