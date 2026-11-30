@@ -73,7 +73,7 @@ func (self *LedgerSigner) unlockOnce() error {
 		for _, id := range LEDGER_PRODUCT_IDS {
 			// Windows and Macos use UsageID matching, Linux uses Interface matching
 			if info.ProductID == id && (info.UsagePage == LEDGER_USAGE_ID || info.Interface == LEDGER_ENDPOINT_ID) {
-				self.device, err = info.Open()
+				self.device, err = openLedgerDevice(info)
 				if err != nil {
 					return err
 				}

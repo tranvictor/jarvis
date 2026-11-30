@@ -76,7 +76,7 @@ func (self *Ledgereum) Unlock() error {
 				// Windows and Macos use UsageID matching, Linux uses Interface matching
 				if info.ProductID == id && (info.UsagePage == LEDGER_USAGE_ID || info.Interface == LEDGER_ENDPOINT_ID) {
 					DebugPrintf("setting up device instance...")
-					self.device, err = info.Open()
+					self.device, err = openLedgerDevice(info)
 					DebugPrintf("done. Instance: %v, err: %v\n", self.device, err)
 					if err != nil {
 						return err
