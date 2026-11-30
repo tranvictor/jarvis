@@ -70,19 +70,17 @@ func (self *LedgerSigner) unlockOnce() error {
 		return fmt.Errorf("Ledger device is not found")
 	}
 	for _, info := range infos {
-		for _, id := range LEDGER_PRODUCT_IDS {
-			// Windows and Macos use UsageID matching, Linux uses Interface matching
-			if info.ProductID == id && (info.UsagePage == LEDGER_USAGE_ID || info.Interface == LEDGER_ENDPOINT_ID) {
-				self.device, err = openLedgerDevice(info)
-				if err != nil {
-					return err
-				}
-				if err = self.driver.Open(self.device, ""); err != nil {
-					return err
-				}
-				break
-			}
+		if !isLedger(info) {
+			continue
 		}
+		self.device, err = openLedgerDevice(info)
+		if err != nil {
+			return err
+		}
+		if err = self.driver.Open(self.device, ""); err != nil {
+			return err
+		}
+		break
 	}
 	self.deviceUnlocked = true
 	return nil
