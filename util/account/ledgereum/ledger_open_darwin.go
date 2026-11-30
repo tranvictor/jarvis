@@ -10,7 +10,45 @@ package ledgereum
 #include <pthread.h>
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/hid/IOHIDManager.h>
-#include <mach/error.h>
+#include <mach/mach_error.h>
+
+struct ledger_barrier {
+	pthread_mutex_t mutex;
+	pthread_cond_t cond;
+	int count;
+	int waiting;
+	int generation;
+};
+
+static void ledger_barrier_init(struct ledger_barrier *b, int count) {
+	pthread_mutex_init(&b->mutex, NULL);
+	pthread_cond_init(&b->cond, NULL);
+	b->count = count;
+	b->waiting = 0;
+	b->generation = 0;
+}
+
+static void ledger_barrier_wait(struct ledger_barrier *b) {
+	int gen;
+
+	pthread_mutex_lock(&b->mutex);
+	gen = b->generation;
+	b->waiting++;
+	if (b->waiting >= b->count) {
+		b->waiting = 0;
+		b->generation++;
+		pthread_cond_broadcast(&b->cond);
+	} else {
+		while (gen == b->generation)
+			pthread_cond_wait(&b->cond, &b->mutex);
+	}
+	pthread_mutex_unlock(&b->mutex);
+}
+
+static void ledger_barrier_destroy(struct ledger_barrier *b) {
+	pthread_mutex_destroy(&b->mutex);
+	pthread_cond_destroy(&b->cond);
+}
 
 struct ledger_report {
 	uint8_t *data;
@@ -30,8 +68,8 @@ struct ledger_hid {
 	pthread_t thread;
 	pthread_mutex_t mutex;
 	pthread_cond_t cond;
-	pthread_barrier_t barrier;
-	pthread_barrier_t shutdown_barrier;
+	struct ledger_barrier barrier;
+	struct ledger_barrier shutdown_barrier;
 	int thread_started;
 	int shutdown;
 	int disconnected;
@@ -141,7 +179,7 @@ static void *ledger_read_thread(void *param) {
 	dev->run_loop = CFRunLoopGetCurrent();
 	if (dev->source != NULL)
 		CFRunLoopAddSource(dev->run_loop, dev->source, dev->run_loop_mode);
-	pthread_barrier_wait(&dev->barrier);
+	ledger_barrier_wait(&dev->barrier);
 	if (dev->source == NULL)
 		goto done;
 
@@ -157,7 +195,7 @@ done:
 	pthread_mutex_lock(&dev->mutex);
 	pthread_cond_broadcast(&dev->cond);
 	pthread_mutex_unlock(&dev->mutex);
-	pthread_barrier_wait(&dev->shutdown_barrier);
+	ledger_barrier_wait(&dev->shutdown_barrier);
 	return NULL;
 }
 
@@ -197,8 +235,8 @@ struct ledger_hid *ledger_hid_open(unsigned short vendor, unsigned short product
 		return NULL;
 	pthread_mutex_init(&dev->mutex, NULL);
 	pthread_cond_init(&dev->cond, NULL);
-	pthread_barrier_init(&dev->barrier, NULL, 2);
-	pthread_barrier_init(&dev->shutdown_barrier, NULL, 2);
+	ledger_barrier_init(&dev->barrier, 2);
+	ledger_barrier_init(&dev->shutdown_barrier, 2);
 
 	dev->mgr = IOHIDManagerCreate(kCFAllocatorDefault, kIOHIDOptionsTypeNone);
 	if (dev->mgr == NULL) {
@@ -283,7 +321,7 @@ struct ledger_hid *ledger_hid_open(unsigned short vendor, unsigned short product
 		return dev;
 	}
 	dev->thread_started = 1;
-	pthread_barrier_wait(&dev->barrier);
+	ledger_barrier_wait(&dev->barrier);
 	if (dev->source == NULL) {
 		ledger_set_err(dev, "failed to create the HID run loop source");
 		return dev;
@@ -359,7 +397,7 @@ void ledger_hid_close(struct ledger_hid *dev) {
 		} else if (dev->run_loop != NULL) {
 			CFRunLoopStop(dev->run_loop);
 		}
-		pthread_barrier_wait(&dev->shutdown_barrier);
+		ledger_barrier_wait(&dev->shutdown_barrier);
 		pthread_join(dev->thread, NULL);
 	}
 	if (dev->handle != NULL && !dev->disconnected)
@@ -383,8 +421,8 @@ void ledger_hid_close(struct ledger_hid *dev) {
 	free(dev->input_buf);
 	pthread_mutex_destroy(&dev->mutex);
 	pthread_cond_destroy(&dev->cond);
-	pthread_barrier_destroy(&dev->barrier);
-	pthread_barrier_destroy(&dev->shutdown_barrier);
+	ledger_barrier_destroy(&dev->barrier);
+	ledger_barrier_destroy(&dev->shutdown_barrier);
 	free(dev);
 }
 */
