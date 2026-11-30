@@ -12,9 +12,9 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 	"github.com/golang/protobuf/proto"
+	"github.com/karalabe/usb"
 
 	"github.com/tranvictor/jarvis/util/account/trezoreum/trezor"
-	"github.com/tranvictor/jarvis/util/account/usb"
 )
 
 const (
@@ -183,7 +183,9 @@ func (self *Trezoreum) closeDevice() {
 }
 
 func drainDevice(dev io.ReadWriter) {
-	tr, ok := dev.(usb.TimeoutReader)
+	tr, ok := dev.(interface {
+		ReadTimeout(b []byte, timeout time.Duration) (int, error)
+	})
 	if !ok || dev == nil {
 		return
 	}
@@ -209,9 +211,8 @@ func (self *Trezoreum) GetDevice() ([]usb.DeviceInfo, error) {
 
 	devices := []usb.DeviceInfo{}
 
-	// Enumerate joins raw libusb devices with HID devices. Trezor Safe 3
-	// (vendor 0x1209) speaks WebUSB on a vendor-class interface, which
-	// IOHIDManager on macOS does not list.
+	// Enumerate lists raw libusb interfaces and HID interfaces. Trezor
+	// Safe 3 (vendor 0x1209) speaks WebUSB, which IOHIDManager does not list.
 	infos, err := usb.Enumerate(vendor, 0)
 	if err != nil {
 		return devices, err
