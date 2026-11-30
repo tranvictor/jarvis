@@ -9,8 +9,8 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 
-	kusb "github.com/ethereum/hid"
 	. "github.com/tranvictor/jarvis/common"
+	kusb "github.com/tranvictor/jarvis/util/account/usb"
 )
 
 const (
