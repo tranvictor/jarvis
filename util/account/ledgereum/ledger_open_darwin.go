@@ -336,6 +336,10 @@ const char *ledger_hid_error(struct ledger_hid *dev) {
 	return dev->err;
 }
 
+int ledger_hid_ok(struct ledger_hid *dev) {
+	return dev != NULL && dev->handle != NULL && dev->err[0] == '\0';
+}
+
 int ledger_hid_write(struct ledger_hid *dev, const unsigned char *data, size_t length) {
 	const unsigned char *payload;
 	CFIndex payload_len;
@@ -449,7 +453,7 @@ func openLedgerDevice(info kusb.DeviceInfo) (kusb.Device, error) {
 	if dev == nil {
 		return nil, errors.New("ledger hid: out of memory")
 	}
-	if dev.handle == nil || dev.err[0] != 0 {
+	if C.ledger_hid_ok(dev) == 0 {
 		err := errors.New("ledger hid: " + C.GoString(C.ledger_hid_error(dev)))
 		C.ledger_hid_close(dev)
 		return nil, err
