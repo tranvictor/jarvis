@@ -13,22 +13,6 @@ import (
 	"github.com/tranvictor/jarvis/util/account/trezoreum/trezor"
 )
 
-type CallMode int
-
-const (
-	CallModeRead      CallMode = 0
-	CallModeWrite     CallMode = 1
-	CallModeReadWrite CallMode = 2
-)
-
-// ErrTrezorPINNeeded is returned if opening the trezor requires a PIN code. In
-// this case, the calling application should display a pinpad and send back the
-// encoded passphrase.
-var ErrTrezorPINNeeded = errors.New("trezor: pin needed")
-
-// ErrTrezorPassphraseNeeded is returned if opening the trezor requires a passphrase
-var ErrTrezorPassphraseNeeded = errors.New("trezor: passphrase needed")
-
 // ErrCancelled is returned when the operator rejects the request on the Trezor
 // or aborts Jarvis with Ctrl-C while the device is waiting for a button.
 var ErrCancelled = errors.New("cancelled on Trezor")

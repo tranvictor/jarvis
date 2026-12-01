@@ -39,15 +39,6 @@ func (n *numString) UnmarshalJSON(data []byte) error {
 
 func (n numString) String() string { return string(n) }
 
-// SafeInfo is the subset of GET /api/v1/safes/{address}/ we consume.
-type SafeInfo struct {
-	Address   string   `json:"address"`
-	Nonce     uint64   `json:"nonce"`
-	Threshold uint64   `json:"threshold"`
-	Owners    []string `json:"owners"`
-	Version   string   `json:"version"`
-}
-
 // MultisigTx is the subset of GET /api/v1/multisig-transactions/{safeTxHash}/
 // (and similar listing endpoints) we consume. Numeric fields use numString
 // so we tolerate both JSON-string and JSON-number forms — the service uses
@@ -86,20 +77,20 @@ type Confirmation struct {
 // ProposeTxRequest is the JSON body for POST /api/v1/safes/{safe}/multisig-transactions/.
 // Numeric fields are strings to match the service's serialization format.
 type ProposeTxRequest struct {
-	To                    string `json:"to"`
-	Value                 string `json:"value"`
-	Data                  string `json:"data,omitempty"`
-	Operation             uint8  `json:"operation"`
-	SafeTxGas             string `json:"safeTxGas"`
-	BaseGas               string `json:"baseGas"`
-	GasPrice              string `json:"gasPrice"`
-	GasToken              string `json:"gasToken"`
-	RefundReceiver        string `json:"refundReceiver"`
-	Nonce                 string `json:"nonce"`
+	To                      string `json:"to"`
+	Value                   string `json:"value"`
+	Data                    string `json:"data,omitempty"`
+	Operation               uint8  `json:"operation"`
+	SafeTxGas               string `json:"safeTxGas"`
+	BaseGas                 string `json:"baseGas"`
+	GasPrice                string `json:"gasPrice"`
+	GasToken                string `json:"gasToken"`
+	RefundReceiver          string `json:"refundReceiver"`
+	Nonce                   string `json:"nonce"`
 	ContractTransactionHash string `json:"contractTransactionHash"`
-	Sender                string `json:"sender"`
-	Signature             string `json:"signature,omitempty"`
-	Origin                string `json:"origin,omitempty"`
+	Sender                  string `json:"sender"`
+	Signature               string `json:"signature,omitempty"`
+	Origin                  string `json:"origin,omitempty"`
 }
 
 // ConfirmRequest is the JSON body for POST /api/v1/multisig-transactions/{safeTxHash}/confirmations/.

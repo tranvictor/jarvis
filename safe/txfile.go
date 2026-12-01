@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"math/big"
 	"os"
-	"strings"
 
 	"github.com/ethereum/go-ethereum/common"
 )
@@ -27,12 +26,12 @@ import (
 // Ethereum mainnet on, say, BSC. Version (optional) is an operator hint
 // and is not validated by jarvis.
 type TxFile struct {
-	Version    string              `json:"version,omitempty"`
-	Safe       string              `json:"safe"`
-	ChainID    uint64              `json:"chain_id"`
-	Tx         TxFileSafeTx        `json:"tx"`
-	SafeTxHash string              `json:"safe_tx_hash"`
-	Sigs       []TxFileSignature   `json:"signatures,omitempty"`
+	Version    string            `json:"version,omitempty"`
+	Safe       string            `json:"safe"`
+	ChainID    uint64            `json:"chain_id"`
+	Tx         TxFileSafeTx      `json:"tx"`
+	SafeTxHash string            `json:"safe_tx_hash"`
+	Sigs       []TxFileSignature `json:"signatures,omitempty"`
 }
 
 // TxFileSafeTx mirrors SafeTx but with stringified big integers so the
@@ -163,17 +162,6 @@ func (f *TxFile) ToPending() (*PendingTx, error) {
 		SafeTxHash: hash,
 		Sigs:       sigs,
 	}, nil
-}
-
-// HasSigForOwner reports whether owner (case-insensitive) already has a
-// signature recorded in the file.
-func (f *TxFile) HasSigForOwner(owner common.Address) bool {
-	for _, s := range f.Sigs {
-		if strings.EqualFold(s.Owner, owner.Hex()) {
-			return true
-		}
-	}
-	return false
 }
 
 func safeTxToFile(tx *SafeTx) TxFileSafeTx {

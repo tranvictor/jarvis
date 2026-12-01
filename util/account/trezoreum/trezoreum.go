@@ -18,19 +18,12 @@ import (
 )
 
 const (
-	TrezorScheme         string = "trezor"
-	VendorIDWithHID      uint16 = 0x534c
 	VendorIDWithWebUSB   uint16 = 0x1209
-	UsageIDWIthHID       uint16 = 0xff00
 	UsageIDWIthWebUSB    uint16 = 0xffff
-	EndPointIDWithHID    int    = 0x0
 	EndPointIDWithWebUSB int    = 0x0
 )
 
-var (
-	ProductIDsWithHID    []uint16 = []uint16{0x0001}
-	ProductIDsWithWebUSB []uint16 = []uint16{0x53c1}
-)
+var ProductIDsWithWebUSB = []uint16{0x53c1}
 
 type Trezoreum struct {
 	core         *TrezorDriver
@@ -199,11 +192,6 @@ func drainDevice(dev io.ReadWriter) {
 }
 
 func (self *Trezoreum) GetDevice() ([]usb.DeviceInfo, error) {
-	// vendor := VendorIDWithHID
-	// productIDs := ProductIDsWithHID
-	// usageID := UsageIDWIthHID
-	// endpointID := EndPointIDWithHID
-
 	vendor := VendorIDWithWebUSB
 	productIDs := ProductIDsWithWebUSB
 	usageID := UsageIDWIthWebUSB
@@ -294,10 +282,8 @@ func (self *Trezoreum) Init() (*trezor.Features, TrezorState, error) {
 }
 
 func (self *Trezoreum) UnlockByPin(pin string, results ...proto.Message) (int, error) {
-	// res, err := self.trezorExchange(&trezor.PinMatrixAck{Pin: &pin}, new(trezor.Success), new(trezor.PassphraseRequest))
 	results = append(results, new(trezor.Success))
 	results = append(results, new(trezor.PassphraseRequest))
-	// fmt.Printf("DEBUG trezor comms: PinMatrixAck message, expecting passphrase, success message\n")
 	res, err := self.core.Exchange(
 		&trezor.PinMatrixAck{Pin: &pin},
 		results...,

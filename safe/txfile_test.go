@@ -94,20 +94,3 @@ func TestTxFileRoundtrip(t *testing.T) {
 		t.Fatalf("on-chain approval owner mismatch: %s", pending.Sigs[1].Owner.Hex())
 	}
 }
-
-// TestTxFileChainIDRejected guards against silently loading a file that
-// was built for a different chain (which would otherwise produce the
-// wrong on-chain execution).
-func TestTxFileHasSigForOwner(t *testing.T) {
-	tf := TxFile{
-		Sigs: []TxFileSignature{
-			{Owner: "0xd3dd02ef3E32baF7b69edDec34F0444F08Fedb65"},
-		},
-	}
-	if !tf.HasSigForOwner(common.HexToAddress("0xD3DD02EF3E32BAF7B69EDDEC34F0444F08FEDB65")) {
-		t.Fatalf("HasSigForOwner should match case-insensitively")
-	}
-	if tf.HasSigForOwner(common.HexToAddress("0xA4FDdCFa01159D984Ae031E46a68856842B58Fa4")) {
-		t.Fatalf("HasSigForOwner false positive")
-	}
-}

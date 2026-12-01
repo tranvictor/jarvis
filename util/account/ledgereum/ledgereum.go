@@ -90,7 +90,6 @@ func isLedger(info kusb.DeviceInfo) bool {
 func (self *Ledgereum) Unlock() error {
 	self.devmu.Lock()
 	defer self.devmu.Unlock()
-	// infos, err := kusb.Enumerate(LEDGER_VENDOR_ID, 0)
 	infos, err := kusb.Enumerate(0, 0)
 	if err != nil {
 		return err

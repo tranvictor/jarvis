@@ -237,20 +237,6 @@ func (f *TxBuilderFile) SafeAddress() string {
 	return common.HexToAddress(s).Hex()
 }
 
-// TotalValueWei sums the native-token value of every entry. Useful for
-// showing the operator what the batch will move out of the Safe.
-func (f *TxBuilderFile) TotalValueWei() (*big.Int, error) {
-	total := big.NewInt(0)
-	for i, tx := range f.Transactions {
-		v, err := tx.ValueWei()
-		if err != nil {
-			return nil, fmt.Errorf("transaction %d: %w", i+1, err)
-		}
-		total.Add(total, v)
-	}
-	return total, nil
-}
-
 func (tx *TxBuilderTx) hasRawData() bool {
 	if tx.Data == nil {
 		return false

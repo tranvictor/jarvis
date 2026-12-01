@@ -297,9 +297,3 @@ func (v Visibility) MarshalJSON() ([]byte, error) {
 	}
 	return []byte(`"always"`), nil
 }
-
-// IsVisibleByDefault reports whether a field with the zero Visibility
-// (no explicit "visible" key in the JSON) should be shown.
-func (v Visibility) IsVisibleByDefault() bool {
-	return v.Kind == VisibilityAlways
-}
