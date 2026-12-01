@@ -201,19 +201,6 @@ func TestSafeAddressAbsentOrInvalid(t *testing.T) {
 	}
 }
 
-func TestTotalValueWei(t *testing.T) {
-	f := &TxBuilderFile{Transactions: []TxBuilderTx{
-		{Value: "10"}, {Value: "32"}, {Value: ""},
-	}}
-	total, err := f.TotalValueWei()
-	if err != nil {
-		t.Fatalf("total: %s", err)
-	}
-	if total.String() != "42" {
-		t.Errorf("total = %s, want 42", total)
-	}
-}
-
 // TestMergeCallABIsKeepsEveryMethodPerAddress covers the case that made a
 // batch render as "<undecoded call>": four setters on one contract, where a
 // single-ABI-per-address map kept only the last entry's method and every

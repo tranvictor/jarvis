@@ -18,18 +18,17 @@ import (
 //	type 0: symKey only.  envelope := 0x00 || nonce(12) || AEAD(plaintext)
 //	type 1: sender pub.   envelope := 0x01 || senderPub(32) || nonce(12) || AEAD(plaintext)
 //
-// Both use ChaCha20-Poly1305 as the AEAD. Type 1 is only used for the
-// wallet's response to wc_sessionPropose (so the dApp can perform ECDH
-// and derive the session symKey); everything else — including the
-// request side of the same propose round-trip — uses type 0.
+// Both use ChaCha20-Poly1305 as the AEAD. Jarvis always writes type 0.
+// Decrypt still accepts type 1 so a peer that includes its public key
+// can be read.
 //
 // AEAD AAD is always the empty string. Nonce is 12 random bytes.
 
 const (
-	envelopeTypeSym      byte = 0
+	envelopeTypeSym       byte = 0
 	envelopeTypeSenderPub byte = 1
-	nonceSize                 = 12
-	pubKeySize                = 32
+	nonceSize                  = 12
+	pubKeySize                 = 32
 )
 
 // Encrypt wraps plaintext in a type-0 (symKey-only) envelope and
@@ -46,28 +45,6 @@ func Encrypt(symKey [32]byte, plaintext []byte) (string, error) {
 	ct := aead.Seal(nil, nonce[:], plaintext, nil)
 	env := make([]byte, 0, 1+nonceSize+len(ct))
 	env = append(env, envelopeTypeSym)
-	env = append(env, nonce[:]...)
-	env = append(env, ct...)
-	return base64.StdEncoding.EncodeToString(env), nil
-}
-
-// EncryptWithSender wraps plaintext in a type-1 (sender-public-key)
-// envelope. Used by the wallet when responding to wc_sessionPropose —
-// the dApp uses senderPub together with its own private key to derive
-// the session symKey via ECDH.
-func EncryptWithSender(symKey [32]byte, senderPub [32]byte, plaintext []byte) (string, error) {
-	aead, err := chacha20poly1305.New(symKey[:])
-	if err != nil {
-		return "", fmt.Errorf("new chacha20poly1305: %w", err)
-	}
-	var nonce [nonceSize]byte
-	if _, err := io.ReadFull(rand.Reader, nonce[:]); err != nil {
-		return "", fmt.Errorf("read nonce: %w", err)
-	}
-	ct := aead.Seal(nil, nonce[:], plaintext, nil)
-	env := make([]byte, 0, 1+pubKeySize+nonceSize+len(ct))
-	env = append(env, envelopeTypeSenderPub)
-	env = append(env, senderPub[:]...)
 	env = append(env, nonce[:]...)
 	env = append(env, ct...)
 	return base64.StdEncoding.EncodeToString(env), nil

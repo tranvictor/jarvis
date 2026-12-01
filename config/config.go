@@ -52,7 +52,6 @@ var (
 	ExtraGasLimit uint64
 	Nonce         uint64
 	From          string
-	To            string
 	RawValue      string
 	MethodIndex   uint64
 	PrefillStr    string

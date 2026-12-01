@@ -81,19 +81,6 @@ func (c *Client) doJSON(method, path string, in, out any) error {
 	return nil
 }
 
-// GetSafe returns the SafeInfo for safe (owners, threshold, current nonce,
-// version). Returns an error if the Safe is not yet indexed by the service.
-func (c *Client) GetSafe(safe string) (*SafeInfo, error) {
-	out := &SafeInfo{}
-	if err := c.doJSON(http.MethodGet,
-		fmt.Sprintf("/api/v1/safes/%s/", checksumPath(safe)),
-		nil, out,
-	); err != nil {
-		return nil, err
-	}
-	return out, nil
-}
-
 // GetTx fetches a multisig transaction by its safeTxHash, including all
 // confirmations collected so far.
 func (c *Client) GetTx(safeTxHash string) (*MultisigTx, error) {

@@ -13,25 +13,17 @@ import "time"
 // immediately adjacent to the matching TTL.
 
 const (
-	tagSessionProposeRequest  uint64 = 1100
 	tagSessionProposeResponse uint64 = 1101
-	// Reject / auto-reject (pairing) — not the same as approve (1101).
+	// Reject (pairing) — not the same as approve (1101).
 	// See specs/clients/sign/rpc-methods.md
-	tagSessionProposeReject     uint64 = 1120
-	tagSessionProposeRejectAuto uint64 = 1121
+	tagSessionProposeReject   uint64 = 1120
 	tagSessionSettleRequest   uint64 = 1102
 	tagSessionSettleResponse  uint64 = 1103
-	tagSessionUpdateRequest   uint64 = 1104
 	tagSessionUpdateResponse  uint64 = 1105
-	tagSessionExtendRequest   uint64 = 1106
-	tagSessionExtendResponse  uint64 = 1107
-	tagSessionRequestRequest  uint64 = 1108
 	tagSessionRequestResponse uint64 = 1109
-	tagSessionEventRequest   uint64 = 1110
-	tagSessionEventResponse    uint64 = 1111
+	tagSessionEventRequest    uint64 = 1110
 	tagSessionDeleteRequest   uint64 = 1112
 	tagSessionDeleteResponse  uint64 = 1113
-	tagSessionPingRequest     uint64 = 1114
 	tagSessionPingResponse    uint64 = 1115
 )
 

@@ -73,33 +73,11 @@ var errLedgerInvalidVersionReply = errors.New("ledger: invalid version reply")
 type ledgerDriver struct {
 	device  io.ReadWriter // USB device connection to communicate through
 	version [3]byte       // Current version of the Ledger firmware (zero if app is offline)
-	browser bool          // Flag whether the Ledger is in browser mode (reply channel mismatch)
-	failure error         // Any failure that would make the device unusable
 }
 
 // newLedgerDriver creates a new instance of a Ledger USB protocol driver.
 func newLedgerDriver() *ledgerDriver {
 	return &ledgerDriver{}
-}
-
-// Status implements usbwallet.driver, returning various states the Ledger can
-// currently be in.
-func (w *ledgerDriver) Status() (string, error) {
-	if w.failure != nil {
-		return fmt.Sprintf("Failed: %v", w.failure), w.failure
-	}
-	if w.browser {
-		return "Ethereum app in browser mode", w.failure
-	}
-	if w.offline() {
-		return "Ethereum app offline", w.failure
-	}
-	return fmt.Sprintf(
-		"Ethereum app v%d.%d.%d online",
-		w.version[0],
-		w.version[1],
-		w.version[2],
-	), w.failure
 }
 
 // offline returns whether the wallet and the Ethereum app is offline or not.
@@ -113,36 +91,17 @@ func (w *ledgerDriver) offline() bool {
 // Ledger hardware wallet. The Ledger does not require a user passphrase, so that
 // parameter is silently discarded.
 func (w *ledgerDriver) Open(device io.ReadWriter, passphrase string) error {
-	w.device, w.failure = device, nil
+	w.device = device
 
 	_, err := w.ledgerDerive(accounts.DefaultBaseDerivationPath)
 	if err != nil {
-		// Ethereum app is not running or in browser mode, nothing more to do, return
-		if err == errLedgerReplyInvalidHeader {
-			w.browser = true
-		}
+		// Ethereum app is not running. Leave version at zero so later
+		// signs fail closed with ErrWalletClosed.
 		return nil
 	}
 	// Try to resolve the Ethereum app's version, will fail prior to v1.0.2
 	if w.version, err = w.ledgerVersion(); err != nil {
 		w.version = [3]byte{1, 0, 0} // Assume worst case, can't verify if v1.0.0 or v1.0.1
-	}
-	return nil
-}
-
-// Close implements usbwallet.driver, cleaning up and metadata maintained within
-// the Ledger driver.
-func (w *ledgerDriver) Close() error {
-	w.browser, w.version = false, [3]byte{}
-	return nil
-}
-
-// Heartbeat implements usbwallet.driver, performing a sanity check against the
-// Ledger to see if it's still online.
-func (w *ledgerDriver) Heartbeat() error {
-	if _, err := w.ledgerVersion(); err != nil && err != errLedgerInvalidVersionReply {
-		w.failure = err
-		return err
 	}
 	return nil
 }
