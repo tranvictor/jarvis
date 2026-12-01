@@ -53,13 +53,13 @@ type UI interface {
 // Not safe for concurrent use across different Run() invocations; one
 // Session == one command invocation.
 type Session struct {
-	ui      UI
-	gw      Gateway
-	relay   *relay.Client
-	cryptoKP *wccrypto.KeyPair
-	pairingTopic string
+	ui            UI
+	gw            Gateway
+	relay         *relay.Client
+	cryptoKP      *wccrypto.KeyPair
+	pairingTopic  string
 	pairingSymKey [32]byte
-	sessionTopic string
+	sessionTopic  string
 	sessionSymKey [32]byte
 
 	// Namespaces we've agreed to honour, indexed by namespace name.
@@ -179,9 +179,9 @@ func (s *Session) Run(ctx context.Context) error {
 // initiated disconnect the loop returns like normal.
 func (s *Session) runWithReconnect(ctx context.Context) error {
 	const (
-		maxReconnects     = 8
-		baseBackoff       = 1 * time.Second
-		maxBackoff        = 30 * time.Second
+		maxReconnects = 8
+		baseBackoff   = 1 * time.Second
+		maxBackoff    = 30 * time.Second
 	)
 	attempt := 0
 	for {
@@ -269,10 +269,10 @@ func isRecoverableRelayClose(err error) bool {
 	}
 	msg := strings.ToLower(err.Error())
 	for _, needle := range []string{
-		"close 4010",             // reown relay load-balancing rotation
-		"close 1001",             // going away
-		"close 1006",             // abnormal close
-		"close 1011",             // server error
+		"close 4010", // reown relay load-balancing rotation
+		"close 1001", // going away
+		"close 1006", // abnormal close
+		"close 1011", // server error
 		"disconnecting for load balancing",
 		"use of closed network connection",
 		"connection reset by peer",
@@ -437,7 +437,7 @@ func (s *Session) readProposal(ctx context.Context) (uint64, *wcProposalParams, 
 				s.ui.Warn("ignoring unexpected pairing method %q", w.Method)
 				continue
 			}
-			propID, err := idUint64FromRaw(w.ID)
+			propID, err := relay.Uint64FromJSONID(w.ID)
 			if err != nil {
 				return 0, nil, fmt.Errorf("propose id: %w", err)
 			}
@@ -604,7 +604,7 @@ func (s *Session) dispatch(ctx context.Context, raw []byte) {
 		return
 	}
 	s.dbg("dispatch: %s", summaryWire(w))
-	rid, err := idUint64FromRaw(w.ID)
+	rid, err := relay.Uint64FromJSONID(w.ID)
 	if err != nil {
 		s.ui.Warn("session frame id: %s", err)
 		return
@@ -1029,7 +1029,7 @@ func (s *Session) handleSettleDelivery(
 	}
 	s.dbg("waitSettleAck: %s", summaryWire(w))
 	if w.Method == "" {
-		got, err := idUint64FromRaw(w.ID)
+		got, err := relay.Uint64FromJSONID(w.ID)
 		if err != nil {
 			s.dbg("waitSettleAck: bad id field: %s (raw id json=%q)", err, string(w.ID))
 			s.ui.Warn("settle-ack id: %s", err)
@@ -1047,7 +1047,7 @@ func (s *Session) handleSettleDelivery(
 		}
 		return true, fmt.Errorf("unexpected wc_sessionSettle result: %s", string(w.Result))
 	}
-	rid, err := idUint64FromRaw(w.ID)
+	rid, err := relay.Uint64FromJSONID(w.ID)
 	if err != nil {
 		s.dbg("waitSettleAck: pre-ack id parse: %s", err)
 		s.ui.Warn("pre-ack request id: %s", err)
@@ -1091,7 +1091,7 @@ func (s *Session) peekPairingDelivery(del relay.Delivery) {
 	if w.Method == "" {
 		// JSON-RPC response (no method). If id == proposeRespID it's
 		// our own approve response echoed back by the relay — ignore.
-		if got, err := idUint64FromRaw(w.ID); err == nil && got == s.proposeRespID {
+		if got, err := relay.Uint64FromJSONID(w.ID); err == nil && got == s.proposeRespID {
 			s.dbg("waitSettleAck: pairing-topic tag=%d is our own propose approve echoed back (id=%d); ignoring",
 				del.Tag, got)
 			return

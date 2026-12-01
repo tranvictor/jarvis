@@ -9,8 +9,8 @@ import (
 	"github.com/ethereum/go-ethereum/common"
 	"github.com/ethereum/go-ethereum/core/types"
 
+	kusb "github.com/karalabe/usb"
 	. "github.com/tranvictor/jarvis/common"
-	kusb "github.com/tranvictor/jarvis/util/account/usb"
 )
 
 const (
@@ -29,6 +29,18 @@ var LEDGER_PRODUCT_IDS []uint16 = []uint16{
 	0x0004, /* Ledger Nano X */
 	0x0005, /* Ledger Nano S Plus */
 	0x0006, /* Ledger Nano FTS */
+	0x0007, /* Ledger Flex */
+	0x0008, /* Ledger Nano Gen5 */
+
+	// Model byte only (MM00). Ledger ids are MMII: the high byte is the model and the
+	// low byte is the interface mask. The dashboard uses 0x5011 for a Nano S Plus.
+	// With an app open, the same device reports 0x5000.
+	0x1000, /* Ledger Nano S */
+	0x4000, /* Ledger Nano X */
+	0x5000, /* Ledger Nano S Plus */
+	0x6000, /* Ledger Stax */
+	0x7000, /* Ledger Flex */
+	0x8000, /* Ledger Nano Gen5 */
 
 	0x0015, /* HID + U2F + WebUSB Ledger Blue */
 	0x1015, /* HID + U2F + WebUSB Ledger Nano S */
@@ -59,6 +71,22 @@ func NewLedgereum() (*Ledgereum, error) {
 	}, nil
 }
 
+func isLedger(info kusb.DeviceInfo) bool {
+	if info.VendorID != LEDGER_VENDOR_ID {
+		return false
+	}
+	if info.UsagePage != LEDGER_USAGE_ID && info.Interface != LEDGER_ENDPOINT_ID {
+		return false
+	}
+	model := info.ProductID & 0xff00
+	for _, id := range LEDGER_PRODUCT_IDS {
+		if info.ProductID == id || model == id {
+			return true
+		}
+	}
+	return false
+}
+
 func (self *Ledgereum) Unlock() error {
 	self.devmu.Lock()
 	defer self.devmu.Unlock()
@@ -72,21 +100,19 @@ func (self *Ledgereum) Unlock() error {
 	} else {
 		for i, info := range infos {
 			DebugPrintf("Device %d: Vendor ID: %d, %v\n", i, info.VendorID, info)
-			for _, id := range LEDGER_PRODUCT_IDS {
-				// Windows and Macos use UsageID matching, Linux uses Interface matching
-				if info.ProductID == id && (info.UsagePage == LEDGER_USAGE_ID || info.Interface == LEDGER_ENDPOINT_ID) {
-					DebugPrintf("setting up device instance...")
-					self.device, err = info.Open()
-					DebugPrintf("done. Instance: %v, err: %v\n", self.device, err)
-					if err != nil {
-						return err
-					}
-					if err = self.driver.Open(self.device, ""); err != nil {
-						return err
-					}
-					break
-				}
+			if !isLedger(info) {
+				continue
 			}
+			DebugPrintf("setting up device instance...")
+			self.device, err = openLedgerDevice(info)
+			DebugPrintf("done. Instance: %v, err: %v\n", self.device, err)
+			if err != nil {
+				return err
+			}
+			if err = self.driver.Open(self.device, ""); err != nil {
+				return err
+			}
+			break
 		}
 	}
 

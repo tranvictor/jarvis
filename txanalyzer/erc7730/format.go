@@ -365,12 +365,7 @@ func (f *Formatter) formatUnit(field Field, v ResolvedValue) FormattedField {
 	}
 	base := stringParam(field, "base", "")
 	decimals := intParam(field, "decimals", 0)
-	prefix, _ := field.Params["prefix"].(bool)
 	val := jarviscommon.BigToFloatString(v.Int, uint64(decimals))
-	if prefix {
-		// SI prefix conversion is left as a future enhancement —
-		// we render the raw scaled value with the base unit.
-	}
 	return FormattedField{Value: strings.TrimSpace(val + " " + base)}
 }
 

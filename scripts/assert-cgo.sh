@@ -4,8 +4,8 @@
 # Release guard: fail loudly if a jarvis binary was built without cgo.
 #
 # The USB / HID layer that talks to Ledger and Trezor hardware wallets
-# (util/account/usb) falls back to a silent no-op stub when CGO_ENABLED=0
-# (see util/account/usb/usb_disabled.go: Enumerate returns no devices and no
+# (github.com/karalabe/usb) falls back to a silent no-op stub when CGO_ENABLED=0
+# (Enumerate returns no devices and no
 # error). Such a binary looks healthy but can NEVER detect a hardware wallet.
 # Go records the effective CGO_ENABLED in the embedded build info, so we assert
 # it here for every artifact goreleaser produces.

@@ -14,8 +14,8 @@ import (
 
 	"github.com/tranvictor/jarvis/ui"
 
+	kusb "github.com/karalabe/usb"
 	jarviscommon "github.com/tranvictor/jarvis/common"
-	kusb "github.com/tranvictor/jarvis/util/account/usb"
 )
 
 // deviceWaitTimeout is how long we block Unlock() waiting for the
@@ -70,19 +70,17 @@ func (self *LedgerSigner) unlockOnce() error {
 		return fmt.Errorf("Ledger device is not found")
 	}
 	for _, info := range infos {
-		for _, id := range LEDGER_PRODUCT_IDS {
-			// Windows and Macos use UsageID matching, Linux uses Interface matching
-			if info.ProductID == id && (info.UsagePage == LEDGER_USAGE_ID || info.Interface == LEDGER_ENDPOINT_ID) {
-				self.device, err = info.Open()
-				if err != nil {
-					return err
-				}
-				if err = self.driver.Open(self.device, ""); err != nil {
-					return err
-				}
-				break
-			}
+		if !isLedger(info) {
+			continue
 		}
+		self.device, err = openLedgerDevice(info)
+		if err != nil {
+			return err
+		}
+		if err = self.driver.Open(self.device, ""); err != nil {
+			return err
+		}
+		break
 	}
 	self.deviceUnlocked = true
 	return nil
