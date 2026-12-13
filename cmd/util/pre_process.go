@@ -182,6 +182,12 @@ func CommonTxPreprocess(u ui.UI, cmd *cobra.Command, args []string) (err error) 
 	}
 
 	tc, _ := TxContextFrom(cmd)
+	fail := func(err error) error {
+		if err != nil {
+			noteApprovePreprocessError(u, cmd, tc, false)
+		}
+		return err
+	}
 
 	a, err := util.GetABI(tc.To, config.Network())
 	if err != nil {
@@ -190,7 +196,7 @@ func CommonTxPreprocess(u ui.UI, cmd *cobra.Command, args []string) (err error) 
 		} else if config.CustomABI != "" {
 			a, err = util.ReadCustomABI(tc.To, config.CustomABI, config.Network())
 			if err != nil {
-				return fmt.Errorf("reading custom abi failed: %w", err)
+				return fail(fmt.Errorf("reading custom abi failed: %w", err))
 			}
 		}
 	}
@@ -198,35 +204,35 @@ func CommonTxPreprocess(u ui.UI, cmd *cobra.Command, args []string) (err error) 
 	var fromAcc jtypes.AccDesc
 	if config.From == "" {
 		if !classicMultisigOwnerPickEligible(config.Network(), tc.To, a, EthReaderOf(tc.Reader)) {
-			return fmt.Errorf("please specify the signing wallet with --from")
+			return fail(fmt.Errorf("please specify the signing wallet with --from"))
 		}
 		multisigContract, err := msig.NewMultisigContract(tc.To, config.Network(), msig.WithReader(EthReaderOf(tc.Reader)))
 		if err != nil {
-			return err
+			return fail(err)
 		}
 		owners, err := multisigContract.Owners()
 		if err != nil {
-			return fmt.Errorf("getting msig owners failed: %w", err)
+			return fail(fmt.Errorf("getting msig owners failed: %w", err))
 		}
 
 		fromAcc, _, err = PickLocalOwner(owners, config.From, OwnerRequireUnique)
 		if errors.Is(err, ErrNoLocalOwner) {
-			return fmt.Errorf(
+			return fail(fmt.Errorf(
 				"you don't have any wallet which is this multisig signer. please jarvis wallet add to add the wallet",
-			)
+			))
 		}
 		if errors.Is(err, ErrMultipleLocalOwners) {
-			return fmt.Errorf(
+			return fail(fmt.Errorf(
 				"you have many wallets that are this multisig signers. please specify only 1",
-			)
+			))
 		}
 		if err != nil {
-			return err
+			return fail(err)
 		}
 	} else {
 		fromAcc, _, err = ResolveAccount(tc.Resolver, config.From)
 		if err != nil {
-			return err
+			return fail(err)
 		}
 	}
 
@@ -234,7 +240,7 @@ func CommonTxPreprocess(u ui.UI, cmd *cobra.Command, args []string) (err error) 
 	tc.From = fromAcc.Address
 
 	if err := FillSigningTxParams(u, &tc, config.Network()); err != nil {
-		return err
+		return fail(err)
 	}
 
 	cmd.SetContext(WithTxContext(cmd.Context(), tc))
@@ -328,6 +334,12 @@ func CommonSafeTxPreprocess(u ui.UI, cmd *cobra.Command, args []string, requireO
 	}
 	tc, _ := TxContextFrom(cmd)
 	tc.SafeAppRef = ref
+	fail := func(err error) error {
+		if err != nil {
+			noteApprovePreprocessError(u, cmd, tc, true)
+		}
+		return err
+	}
 
 	if tc.To == "" {
 		return fmt.Errorf("please specify the safe address as the first argument")
@@ -354,14 +366,14 @@ func CommonSafeTxPreprocess(u ui.UI, cmd *cobra.Command, args []string, requireO
 
 	safeContract, err := safe.NewSafeContract(tc.To, config.Network(), safe.WithReader(EthReaderOf(tc.Reader)))
 	if err != nil {
-		return fmt.Errorf("couldn't init safe reader: %w", err)
+		return fail(fmt.Errorf("couldn't init safe reader: %w", err))
 	}
 	owners, err := safeContract.Owners()
 	if err != nil {
-		return fmt.Errorf(
+		return fail(fmt.Errorf(
 			"couldn't read safe owners — %s does not appear to be a Gnosis Safe: %w",
 			tc.To, err,
-		)
+		))
 	}
 	tc.Safe = safeContract
 
@@ -378,19 +390,54 @@ func CommonSafeTxPreprocess(u ui.UI, cmd *cobra.Command, args []string, requireO
 		accounts.GetAccounts(),
 	)
 	if err != nil {
-		return err
+		return fail(err)
 	}
 	tc.FromAcc = fromAcc
 	tc.From = fromAcc.Address
 
 	if err := FillSigningTxParams(u, &tc, config.Network()); err != nil {
-		return err
+		return fail(err)
 	}
 
 	wireOptionalCollector(u, &tc)
 
 	cmd.SetContext(WithTxContext(cmd.Context(), tc))
 	return nil
+}
+
+// noteApprovePreprocessError prints the approve information block fields
+// already sitting on tc when preprocess returns before the signing card.
+// Gas stays absent: the limit has not been estimated. Nonce is shown only
+// once it is known to be non-zero, because 0 is also the unset value.
+func noteApprovePreprocessError(u ui.UI, cmd *cobra.Command, tc TxContext, safe bool) {
+	if cmd == nil || cmd.Name() != "approve" {
+		return
+	}
+	network := config.Network()
+	if safe {
+		addr := tc.To
+		if tc.Safe != nil && tc.Safe.Address != "" {
+			addr = tc.Safe.Address
+		}
+		PrintKnownSigningInfo(u, SafeIdentityCard(network, tc.From, tc.FromAcc.Desc, tc.FromAcc.Kind, addr))
+		return
+	}
+	nonceKnown := false
+	nonce := uint64(0)
+	if config.Nonce != 0 {
+		nonceKnown = true
+		nonce = config.Nonce
+	} else if tc.Nonce != 0 {
+		nonceKnown = true
+		nonce = tc.Nonce
+	}
+	PrintKnownSigningInfo(u, EOAInfoCard(
+		network,
+		tc.From, tc.FromAcc.Desc, tc.FromAcc.Kind,
+		tc.To, tc.Value,
+		nonceKnown, nonce,
+		false, 0, 0, 0,
+	))
 }
 
 // wireOptionalCollector attaches a Safe Transaction Service collector when

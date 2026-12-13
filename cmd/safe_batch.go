@@ -216,13 +216,40 @@ func reviewSafeRef(in safeRefInput) (*preparedSafeRef, approveSafeRefResult) {
 		safeAddress: ref.SafeAddress.Hex(),
 		safeTxHash:  ref.SafeTxHashHex(),
 	}
+	var (
+		network      jarvisnetworks.Network
+		fromAcc      jtypes.AccDesc
+		safeContract *safe.SafeContract
+		pending      *safe.PendingTx
+	)
+	known := func() *cmdutil.SigningCard {
+		if network == nil {
+			return nil
+		}
+		if pending != nil && pending.SafeTx != nil && safeContract != nil {
+			return cmdutil.BuildSafeSigningCard(pending.SafeTx, pending.SafeTxHash, network, nil, nil, cmdutil.SafeCardOptions{
+				Kind:     "Safe approval",
+				Signer:   fromAcc.Address,
+				SafeAddr: safeContract.Address,
+				Sigs:     pending.Sigs,
+			})
+		}
+		return cmdutil.SafeIdentityCard(network, fromAcc.Address, fromAcc.Desc, fromAcc.Kind, ref.SafeAddress.Hex())
+	}
+	fail := func(reason string) approveSafeRefResult {
+		cmdutil.ErrorWithKnown(appUI, known(), "%s", reason)
+		res.status = "failed"
+		res.reason = reason
+		return res
+	}
 	if ref.ChainID == 0 {
 		res.status = "skipped"
 		res.reason = fmt.Sprintf("no chain hint in %q (use a URL or <chain>:<safe>:<hash>)", in.original)
 		appUI.Warn("%s", res.reason)
 		return nil, res
 	}
-	network, err := jarvisnetworks.GetNetworkByID(ref.ChainID)
+	var err error
+	network, err = jarvisnetworks.GetNetworkByID(ref.ChainID)
 	if err != nil {
 		res.status = "skipped"
 		res.reason = fmt.Sprintf("unsupported chain id %d", ref.ChainID)
@@ -233,22 +260,15 @@ func reviewSafeRef(in safeRefInput) (*preparedSafeRef, approveSafeRefResult) {
 	res.networkObj = network
 	appUI.Info("Network: %s, Safe: %s", network.GetName(), ref.SafeAddress.Hex())
 
-	safeContract, err := safe.NewSafeContract(ref.SafeAddress.Hex(), network)
+	safeContract, err = safe.NewSafeContract(ref.SafeAddress.Hex(), network)
 	if err != nil {
-		res.status = "failed"
-		res.reason = fmt.Sprintf("init safe reader: %s", err)
-		appUI.Error("%s", res.reason)
-		return nil, res
+		return nil, fail(fmt.Sprintf("init safe reader: %s", err))
 	}
 	owners, err := safeContract.Owners()
 	if err != nil {
-		res.status = "failed"
-		res.reason = fmt.Sprintf("read safe owners: %s", err)
-		appUI.Error("%s", res.reason)
-		return nil, res
+		return nil, fail(fmt.Sprintf("read safe owners: %s", err))
 	}
 
-	var fromAcc jtypes.AccDesc
 	if config.From == "" {
 		acc, _, err := cmdutil.PickLocalOwner(owners, config.From, cmdutil.OwnerRequireUnique)
 		if errors.Is(err, cmdutil.ErrNoLocalOwner) {
@@ -264,19 +284,13 @@ func reviewSafeRef(in safeRefInput) (*preparedSafeRef, approveSafeRefResult) {
 			return nil, res
 		}
 		if err != nil {
-			res.status = "failed"
-			res.reason = err.Error()
-			appUI.Error("%s", res.reason)
-			return nil, res
+			return nil, fail(err.Error())
 		}
 		fromAcc = acc
 	} else {
 		acc, _, err := cmdutil.ResolveAccount(cmdutil.DefaultABIResolver{}, config.From)
 		if err != nil {
-			res.status = "failed"
-			res.reason = fmt.Sprintf("--from %q: %s", config.From, err)
-			appUI.Error("%s", res.reason)
-			return nil, res
+			return nil, fail(fmt.Sprintf("--from %q: %s", config.From, err))
 		}
 		if !cmdutil.IsAmongOwners(owners, acc.Address) {
 			res.status = "skipped"
@@ -289,17 +303,11 @@ func reviewSafeRef(in safeRefInput) (*preparedSafeRef, approveSafeRefResult) {
 
 	collector, err := safe.NewTxServiceCollector(network.GetChainID())
 	if err != nil {
-		res.status = "failed"
-		res.reason = fmt.Sprintf("init safe tx service: %s", err)
-		appUI.Error("%s", res.reason)
-		return nil, res
+		return nil, fail(fmt.Sprintf("init safe tx service: %s", err))
 	}
-	pending, err := collector.Get(ref.SafeTxHash)
+	pending, err = collector.Get(ref.SafeTxHash)
 	if err != nil {
-		res.status = "failed"
-		res.reason = fmt.Sprintf("fetch pending tx: %s", err)
-		appUI.Error("%s", res.reason)
-		return nil, res
+		return nil, fail(fmt.Sprintf("fetch pending tx: %s", err))
 	}
 	if pending.IsExecuted {
 		res.status = "skipped"
@@ -310,16 +318,10 @@ func reviewSafeRef(in safeRefInput) (*preparedSafeRef, approveSafeRefResult) {
 
 	domainSep, err := safeContract.DomainSeparator()
 	if err != nil {
-		res.status = "failed"
-		res.reason = fmt.Sprintf("read domainSeparator: %s", err)
-		appUI.Error("%s", res.reason)
-		return nil, res
+		return nil, fail(fmt.Sprintf("read domainSeparator: %s", err))
 	}
 	if _, err := verifyPendingSafeTxHash(pending, domainSep); errors.Is(err, errPendingHashMismatch) {
-		res.status = "failed"
-		res.reason = "service safeTxHash doesn't match locally recomputed hash"
-		appUI.Error("%s", res.reason)
-		return nil, res
+		return nil, fail("service safeTxHash doesn't match locally recomputed hash")
 	}
 
 	// Merge on-chain approvals so the self-signed check and display
@@ -349,10 +351,7 @@ func reviewSafeRef(in safeRefInput) (*preparedSafeRef, approveSafeRefResult) {
 	// preprocess because this command runs across many networks.
 	tc, err := buildTxContextForBatch(network, fromAcc, safeContract, collector)
 	if err != nil {
-		res.status = "failed"
-		res.reason = err.Error()
-		appUI.Error("%s", res.reason)
-		return nil, res
+		return nil, fail(err.Error())
 	}
 
 	threshold, _ := safeContract.Threshold()
