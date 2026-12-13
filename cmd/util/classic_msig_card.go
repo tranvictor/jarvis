@@ -79,20 +79,27 @@ func AnalyzeAndShowMsigTxInfo(
 	network jarvisnetworks.Network,
 	resolver ABIResolver,
 	analyzer util.TxAnalyzer,
+	beforeError func(),
 ) (fc *jarviscommon.FunctionCall, numConfirmations int, confirmed bool, executed bool, err error) {
+	report := func(format string, e error) {
+		if beforeError != nil {
+			beforeError()
+		}
+		u.Error(format, e)
+	}
 	var address string
 	var value *big.Int
 	var data []byte
 	var confirmations []string
 	address, value, data, executed, confirmations, err = multisigContract.TransactionInfo(txid)
 	if err != nil {
-		u.Error("Couldn't get tx info: %s", err)
+		report("Couldn't get tx info: %s", err)
 		return
 	}
 
 	requirement, err := multisigContract.VoteRequirement()
 	if err != nil {
-		u.Error("Couldn't get msig requirement: %s", err)
+		report("Couldn't get msig requirement: %s", err)
 		return
 	}
 

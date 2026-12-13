@@ -194,6 +194,7 @@ func PromptTxConfirmation(
 	nextSigningNote = nil
 	card, err := buildEOASigningCard(u, analyzer, from, tx, customABIs, network, note)
 	if err != nil {
+		PrintKnownSigningInfo(u, card)
 		u.Error("%s", err)
 		return err
 	}
@@ -274,7 +275,7 @@ func buildEOASigningCard(
 
 	isContract, err := util.IsContract(toHex, network)
 	if err != nil {
-		return nil, err
+		return card, err
 	}
 	warn := WarningInput{
 		To: to, ToIsContract: isContract, ToIsERC20: isERC20, Value: tx.Value(), NativeSymbol: symbol,

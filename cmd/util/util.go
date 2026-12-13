@@ -71,8 +71,24 @@ func HandleApproveOrRevokeOrExecuteMsig(
 	tc, _ := TxContextFrom(cmd)
 
 	reader := tc.Reader
+	// Approve prints whatever part of the EOA information block is already
+	// known when it has to stop before that block. Revoke and execute keep
+	// their previous error text.
+	approveInfo := func(gasLimit uint64) *SigningCard {
+		if method != "confirmTransaction" {
+			return nil
+		}
+		if gasLimit == 0 {
+			gasLimit = config.GasLimit
+		}
+		return EOAInfoFromTxContext(tc, "", gasLimit)
+	}
+	fail := func(gasLimit uint64, format string, args ...any) {
+		ErrorWithKnown(u, approveInfo(gasLimit), format, args...)
+	}
+
 	if reader == nil {
-		u.Error("Couldn't connect to blockchain.")
+		fail(0, "Couldn't connect to blockchain.")
 		return
 	}
 
@@ -89,13 +105,13 @@ func HandleApproveOrRevokeOrExecuteMsig(
 		if len(txs) == 0 {
 			txid, err = util.ParamToBigInt(args[1])
 			if err != nil {
-				u.Error("Invalid second param. It must be either init tx hash or tx id.")
+				fail(0, "Invalid second param. It must be either init tx hash or tx id.")
 				return
 			}
 		} else {
 			config.Tx = txs[0]
 			if err = config.SetNetwork(nwks[0]); err != nil {
-				u.Error("Not supported network: %s", err)
+				fail(0, "Not supported network: %s", err)
 				return
 			}
 		}
@@ -106,13 +122,13 @@ func HandleApproveOrRevokeOrExecuteMsig(
 		if txInfo == nil {
 			txinfo, err := reader.TxInfoFromHash(config.Tx)
 			if err != nil {
-				u.Error("Couldn't get tx info from the blockchain: %s", err)
+				fail(0, "Couldn't get tx info from the blockchain: %s", err)
 				return
 			}
 			txInfo = &txinfo
 		}
 		if txInfo.Receipt == nil {
-			u.Error("Can't get receipt of the init tx. That tx might still be pending.")
+			fail(0, "Can't get receipt of the init tx. That tx might still be pending.")
 			return
 		}
 		txid = util.GnosisMsigTxIDFromLogs(txInfo.Receipt.Logs, tc.To)
@@ -120,18 +136,22 @@ func HandleApproveOrRevokeOrExecuteMsig(
 			txid = util.GnosisMsigTxIDFromCalldata(txInfo.Tx.Data())
 		}
 		if txid == nil {
-			u.Error("The provided tx hash is not a Classic Gnosis submit/confirm/revoke/execute tx for this multisig.")
+			fail(0, "The provided tx hash is not a Classic Gnosis submit/confirm/revoke/execute tx for this multisig.")
 			return
 		}
 	}
 
 	multisigContract, err := msig.NewMultisigContract(tc.To, config.Network(), msig.WithReader(EthReaderOf(reader)))
 	if err != nil {
-		u.Error("Couldn't interact with the contract: %s", err)
+		fail(0, "Couldn't interact with the contract: %s", err)
 		return
 	}
 
-	fc, _, _, executed, err := AnalyzeAndShowMsigTxInfo(u, multisigContract, txid, config.Network(), tc.Resolver, analyzer)
+	var beforeError func()
+	if method == "confirmTransaction" {
+		beforeError = func() { PrintKnownSigningInfo(u, approveInfo(0)) }
+	}
+	fc, _, _, executed, err := AnalyzeAndShowMsigTxInfo(u, multisigContract, txid, config.Network(), tc.Resolver, analyzer, beforeError)
 	if err != nil {
 		return
 	}
@@ -149,7 +169,7 @@ func HandleApproveOrRevokeOrExecuteMsig(
 
 	data, err := a.Pack(method, txid)
 	if err != nil {
-		u.Error("Couldn't pack data: %s", err)
+		fail(0, "Couldn't pack data: %s", err)
 		return
 	}
 
@@ -161,7 +181,7 @@ func HandleApproveOrRevokeOrExecuteMsig(
 			if b, berr := reader.GetBalance(tc.From); berr == nil {
 				bal = b
 			}
-			u.Error("%s", ExplainEstimateGasError(err, tc.From, bal, config.Network().GetNativeTokenSymbol()))
+			fail(0, "%s", ExplainEstimateGasError(err, tc.From, bal, config.Network().GetNativeTokenSymbol()))
 			return
 		}
 	}
@@ -180,7 +200,7 @@ func HandleApproveOrRevokeOrExecuteMsig(
 
 	bc := tc.Broadcaster
 	if bc == nil {
-		u.Error("Broadcaster not available.")
+		fail(gasLimit, "Broadcaster not available.")
 		return
 	}
 

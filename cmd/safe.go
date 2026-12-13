@@ -282,7 +282,7 @@ over an off-chain signature store. Other owners' off-chain signatures
 
 		pending, err := loadPendingTx(tc, args, safeTxFile, safeApproveOnChain)
 		if errors.Is(err, errPendingNoCollector) {
-			appUI.Error(
+			errorWithSafeInfo(tc, nil,
 				"Safe Transaction Service is not available for chain %d.",
 				config.Network().GetChainID(),
 			)
@@ -291,13 +291,13 @@ over an off-chain signature store. Other owners' off-chain signatures
 			return
 		}
 		if errors.Is(err, errPendingNeedHash) {
-			appUI.Error(
+			errorWithSafeInfo(tc, nil,
 				"--approve-onchain without a Safe Transaction Service requires an explicit safeTxHash (0x... 32 bytes) or a Safe-app URL that carries one.",
 			)
 			return
 		}
 		if err != nil {
-			appUI.Error("%s", err)
+			errorWithSafeInfo(tc, nil, "%s", err)
 			return
 		}
 		if pending.IsExecuted {
@@ -307,7 +307,7 @@ over an off-chain signature store. Other owners' off-chain signatures
 
 		domainSep, err := safeContract.DomainSeparator()
 		if err != nil {
-			appUI.Error("Couldn't read on-chain domainSeparator: %s", err)
+			errorWithSafeInfo(tc, pending, "Couldn't read on-chain domainSeparator: %s", err)
 			return
 		}
 
@@ -318,7 +318,7 @@ over an off-chain signature store. Other owners' off-chain signatures
 		// cross-check — the Safe itself will reject a wrong hash at
 		// approveHash / execute time.
 		if expected, err := verifyPendingSafeTxHash(pending, domainSep); errors.Is(err, errPendingHashMismatch) {
-			appUI.Error(
+			errorWithSafeInfo(tc, pending,
 				"declared safeTxHash (0x%s) doesn't match locally recomputed hash (0x%s); refusing to sign",
 				ethcommon.Bytes2Hex(pending.SafeTxHash[:]),
 				ethcommon.Bytes2Hex(expected[:]),
@@ -363,7 +363,7 @@ over an off-chain signature store. Other owners' off-chain signatures
 		}
 
 		if pending.SafeTx == nil {
-			appUI.Error("Off-chain approval requires the full SafeTx body; either pass --safe-tx-file, configure the Safe Transaction Service, or use --approve-onchain.")
+			errorWithSafeInfo(tc, pending, "Off-chain approval requires the full SafeTx body; either pass --safe-tx-file, configure the Safe Transaction Service, or use --approve-onchain.")
 			return
 		}
 
@@ -464,7 +464,7 @@ func runSafeApproveOnChain(
 ) {
 	data, err := safeContract.Abi.Pack("approveHash", pending.SafeTxHash)
 	if err != nil {
-		appUI.Error("Couldn't pack approveHash calldata: %s", err)
+		cmdutil.ErrorWithKnown(appUI, cmdutil.EOAInfoFromTxContext(tc, safeContract.Address, config.GasLimit), "Couldn't pack approveHash calldata: %s", err)
 		return
 	}
 
@@ -473,7 +473,7 @@ func runSafeApproveOnChain(
 	if gasLimit == 0 {
 		gasLimit, err = tc.Reader.EstimateExactGas(tc.From, safeContract.Address, 0, zeroValue, data)
 		if err != nil {
-			appUI.Error("Couldn't estimate gas limit for approveHash: %s", err)
+			cmdutil.ErrorWithKnown(appUI, cmdutil.EOAInfoFromTxContext(tc, safeContract.Address, config.GasLimit), "Couldn't estimate gas limit for approveHash: %s", err)
 			return
 		}
 	}
@@ -1030,11 +1030,11 @@ func runSafeExecute(
 
 	threshold, err := safeContract.Threshold()
 	if err != nil {
-		appUI.Error("Couldn't read safe threshold: %s", err)
+		errorWithSafeInfo(tc, pending, "Couldn't read safe threshold: %s", err)
 		return
 	}
 	if uint64(len(pending.Sigs)) < threshold {
-		appUI.Error(
+		errorWithSafeInfo(tc, pending,
 			"Only %d signature(s) collected; threshold is %d. Ask remaining owners to approve first.",
 			len(pending.Sigs), threshold,
 		)
@@ -1042,7 +1042,7 @@ func runSafeExecute(
 	}
 
 	if expected := pending.SafeTx.SafeTxHash(domainSep); expected != pending.SafeTxHash {
-		appUI.Error(
+		errorWithSafeInfo(tc, pending,
 			"safeTxHash from service (0x%s) doesn't match locally recomputed hash (0x%s); refusing to execute",
 			ethcommon.Bytes2Hex(pending.SafeTxHash[:]),
 			ethcommon.Bytes2Hex(expected[:]),
@@ -1052,7 +1052,7 @@ func runSafeExecute(
 
 	sigBlob, err := safe.EncodeSignatures(pending.Sigs)
 	if err != nil {
-		appUI.Error("Couldn't assemble signatures blob: %s", err)
+		errorWithSafeInfo(tc, pending, "Couldn't assemble signatures blob: %s", err)
 		return
 	}
 
@@ -1077,7 +1077,7 @@ func runSafeExecute(
 		sigBlob,
 	)
 	if err != nil {
-		appUI.Error("Couldn't pack execTransaction calldata: %s", err)
+		cmdutil.ErrorWithKnown(appUI, cmdutil.EOAInfoFromTxContext(tc, safeContract.Address, config.GasLimit), "Couldn't pack execTransaction calldata: %s", err)
 		return
 	}
 
@@ -1085,7 +1085,7 @@ func runSafeExecute(
 	if gasLimit == 0 {
 		gasLimit, err = tc.Reader.EstimateExactGas(tc.From, safeContract.Address, 0, tc.Value, txData)
 		if err != nil {
-			appUI.Error("Couldn't estimate gas limit for execTransaction: %s", err)
+			cmdutil.ErrorWithKnown(appUI, cmdutil.EOAInfoFromTxContext(tc, safeContract.Address, config.GasLimit), "Couldn't estimate gas limit for execTransaction: %s", err)
 			return
 		}
 	}
@@ -1117,6 +1117,27 @@ func runSafeExecute(
 	); err != nil && !broadcasted {
 		appUI.Error("Failed to proceed after signing the tx: %s. Aborted.", err)
 	}
+}
+
+// safeInfoCard is the Safe information block for facts already in hand.
+// Without a SafeTx body only the signer and Safe address are filled.
+func safeInfoCard(tc cmdutil.TxContext, pending *safe.PendingTx) *cmdutil.SigningCard {
+	if pending != nil && pending.SafeTx != nil {
+		return buildSafeSigningCard(pending.SafeTx, pending.SafeTxHash, &tc, safeCardOptions{
+			kind:   "Safe approval",
+			signer: tc.From,
+			sigs:   pending.Sigs,
+		})
+	}
+	safeAddr := tc.To
+	if tc.Safe != nil && tc.Safe.Address != "" {
+		safeAddr = tc.Safe.Address
+	}
+	return cmdutil.SafeIdentityCard(config.Network(), tc.From, tc.FromAcc.Desc, tc.FromAcc.Kind, safeAddr)
+}
+
+func errorWithSafeInfo(tc cmdutil.TxContext, pending *safe.PendingTx, format string, args ...any) {
+	cmdutil.ErrorWithKnown(appUI, safeInfoCard(tc, pending), format, args...)
 }
 
 // nextSafeNonce returns the SafeTx nonce to use for a brand-new proposal.
