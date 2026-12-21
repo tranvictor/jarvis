@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	ethcommon "github.com/ethereum/go-ethereum/common"
+	"github.com/ethereum/go-ethereum/core/types"
 
 	jarviscommon "github.com/tranvictor/jarvis/common"
 	"github.com/tranvictor/jarvis/config"
@@ -249,6 +250,54 @@ func renderSigningCardBody(u ui.UI, c *SigningCard) {
 		printHexBlock(u.Indent(), c.RawData)
 	}
 
+	rows := signingInfoRows(c)
+	if body {
+		u.Info("")
+	}
+	u.KeyValueCells(rows)
+
+	sigs, thresh := []ui.StyledText(nil), uint64(0)
+	switch {
+	case c.Safe != nil && (len(c.Safe.Signatures) > 0 || c.Safe.Threshold > 0):
+		sigs, thresh = c.Safe.Signatures, c.Safe.Threshold
+	case c.Classic != nil && (len(c.Classic.Signatures) > 0 || c.Classic.Threshold > 0):
+		sigs, thresh = c.Classic.Signatures, c.Classic.Threshold
+	}
+	if len(sigs) > 0 || thresh > 0 {
+		heading := fmt.Sprintf("Signed by (%d)", len(sigs))
+		if thresh > 0 {
+			heading = fmt.Sprintf("Signed by (%d of %d required)", len(sigs), thresh)
+		}
+		u.Info("")
+		u.Info("%s", u.Style(ui.StyledText{Text: heading, Severity: ui.SeverityMuted}))
+		for i, s := range sigs {
+			u.Indent().Info("%d. %s", i+1, u.Style(s))
+		}
+	}
+
+	if len(c.Warnings) > 0 || len(c.Vet) > 0 {
+		u.Info("")
+		for _, w := range c.Warnings {
+			u.Warn("! %s", w)
+		}
+		for _, f := range c.Vet {
+			text := f.Text
+			if f.GrokReconfirm {
+				text += " — AI reconfirms"
+			}
+			if f.Risk == vet.RiskDanger {
+				u.Error("! %s", text)
+			} else {
+				u.Warn("! %s", text)
+			}
+		}
+	}
+	u.Info("")
+}
+
+// signingInfoRows is the key/value block under the call: sign with, send to,
+// delegates, gas, and the Safe/Classic rows. Empty fields are left out.
+func signingInfoRows(c *SigningCard) [][2]ui.TableCell {
 	label := ui.MutedCell
 	rows := [][2]ui.TableCell{}
 	signer := c.Signer.Text
@@ -340,63 +389,160 @@ func renderSigningCardBody(u ui.UI, c *SigningCard) {
 		if len(c.Authorizations) > 1 {
 			labelText = fmt.Sprintf("7702 auth %d", i+1)
 		}
-		var body string
+		var authBody string
 		if a.Revoke {
-			body = fmt.Sprintf("%s revokes delegation", a.Authority.Text)
+			authBody = fmt.Sprintf("%s revokes delegation", a.Authority.Text)
 		} else {
-			body = fmt.Sprintf("%s → %s", a.Authority.Text, a.Target.Text)
+			authBody = fmt.Sprintf("%s → %s", a.Authority.Text, a.Target.Text)
 		}
 		if a.Nonce != "" || a.ChainID != "" {
-			body += fmt.Sprintf("   nonce %s   chain %s", a.Nonce, a.ChainID)
+			authBody += fmt.Sprintf("   nonce %s   chain %s", a.Nonce, a.ChainID)
 		}
 		sev := ui.SeverityWarn
 		if a.Revoke {
 			sev = ui.SeverityInfo
 		}
-		rows = append(rows, [2]ui.TableCell{label(labelText), ui.TCS(body, sev)})
+		rows = append(rows, [2]ui.TableCell{label(labelText), ui.TCS(authBody, sev)})
 	}
-	if body {
-		u.Info("")
+	return rows
+}
+
+// PrintKnownSigningInfo prints the information-block rows already filled on
+// c. Rows whose fields are still empty are omitted. The call, warnings and
+// prompt are not printed.
+func PrintKnownSigningInfo(u ui.UI, c *SigningCard) {
+	if u == nil || c == nil {
+		return
+	}
+	clone := cloneSigningCard(c)
+	markUnknownAddresses(clone)
+	rows := signingInfoRows(clone)
+	if len(rows) == 0 {
+		return
 	}
 	u.KeyValueCells(rows)
+}
 
-	sigs, thresh := []ui.StyledText(nil), uint64(0)
-	switch {
-	case c.Safe != nil && (len(c.Safe.Signatures) > 0 || c.Safe.Threshold > 0):
-		sigs, thresh = c.Safe.Signatures, c.Safe.Threshold
-	case c.Classic != nil && (len(c.Classic.Signatures) > 0 || c.Classic.Threshold > 0):
-		sigs, thresh = c.Classic.Signatures, c.Classic.Threshold
-	}
-	if len(sigs) > 0 || thresh > 0 {
-		heading := fmt.Sprintf("Signed by (%d)", len(sigs))
-		if thresh > 0 {
-			heading = fmt.Sprintf("Signed by (%d of %d required)", len(sigs), thresh)
-		}
-		u.Info("")
-		u.Info("%s", u.Style(ui.StyledText{Text: heading, Severity: ui.SeverityMuted}))
-		for i, s := range sigs {
-			u.Indent().Info("%d. %s", i+1, u.Style(s))
-		}
-	}
+// ErrorWithKnown prints the information-block fields already on card, then
+// the error. A nil card prints only the error.
+func ErrorWithKnown(u ui.UI, card *SigningCard, format string, args ...any) {
+	PrintKnownSigningInfo(u, card)
+	u.Error(format, args...)
+}
 
-	if len(c.Warnings) > 0 || len(c.Vet) > 0 {
-		u.Info("")
-		for _, w := range c.Warnings {
-			u.Warn("! %s", w)
+func cloneSigningCard(c *SigningCard) *SigningCard {
+	out := *c
+	out.Call = nil
+	out.ClearSign = nil
+	if c.Safe != nil {
+		s := *c.Safe
+		s.Signatures = append([]ui.StyledText(nil), c.Safe.Signatures...)
+		out.Safe = &s
+	}
+	if c.Classic != nil {
+		cl := *c.Classic
+		cl.Signatures = append([]ui.StyledText(nil), c.Classic.Signatures...)
+		out.Classic = &cl
+	}
+	if c.Authorizations != nil {
+		out.Authorizations = append([]AuthCardRow(nil), c.Authorizations...)
+	}
+	return &out
+}
+
+// EOAInfoCard is the EOA information block for facts gathered before the
+// signing card is shown. gasLimit 0 omits Gas. nonceKnown false omits Nonce.
+// Delegation is left empty: callers print it only after a lookup.
+func EOAInfoCard(
+	network jarvisnetworks.Network,
+	fromAddress, fromDesc, fromKind, to string,
+	value *big.Int,
+	nonceKnown bool,
+	nonce uint64,
+	legacy bool,
+	gasPriceGwei, tipGwei float64,
+	gasLimit uint64,
+) *SigningCard {
+	if network == nil && fromAddress == "" && to == "" {
+		return nil
+	}
+	card := &SigningCard{Wallet: fromKind}
+	if network != nil {
+		card.Network = network.GetName()
+	}
+	if fromAddress != "" && network != nil {
+		addr := util.GetJarvisAddress(fromAddress, network)
+		addr.Address = jarviscommon.HexToAddress(fromAddress).Hex()
+		if fromDesc != "" && !jarviscommon.IsKnownAddress(addr) {
+			addr.Desc = fromDesc
 		}
-		for _, f := range c.Vet {
-			text := f.Text
-			if f.GrokReconfirm {
-				text += " — AI reconfirms"
-			}
-			if f.Risk == vet.RiskDanger {
-				u.Error("! %s", text)
-			} else {
-				u.Warn("! %s", text)
-			}
+		card.Signer = util.StyledAddress(addr)
+	}
+	if to != "" && network != nil {
+		card.To = util.StyledAddress(util.GetJarvisAddress(to, network))
+	}
+	if value != nil && value.Sign() > 0 && network != nil {
+		card.Value = jarviscommon.BigToFloatString(value, network.GetNativeTokenDecimal()) +
+			" " + network.GetNativeTokenSymbol()
+	}
+	if nonceKnown {
+		card.Nonce = fmt.Sprintf("%d", nonce)
+	}
+	if gasLimit > 0 && network != nil {
+		price := jarviscommon.GweiToWei(gasPriceGwei)
+		tip := jarviscommon.GweiToWei(tipGwei)
+		card.Gas = FormatGasLine(legacy, price, price, tip, gasLimit, network.GetNativeTokenSymbol())
+	}
+	return card
+}
+
+// EOAInfoFromTxContext fills an EOA information block from a preprocessed
+// signing context. gasLimit 0 leaves Gas off the block; a positive limit
+// includes config extras, matching the transaction that would be signed.
+func EOAInfoFromTxContext(tc TxContext, to string, gasLimit uint64) *SigningCard {
+	if to == "" {
+		to = tc.To
+	}
+	limit := gasLimit
+	if limit > 0 {
+		limit += config.ExtraGasLimit
+	}
+	return EOAInfoCard(
+		config.Network(),
+		tc.From, tc.FromAcc.Desc, tc.FromAcc.Kind,
+		to, tc.Value,
+		true, tc.Nonce,
+		tc.TxType == types.LegacyTxType,
+		tc.GasPrice+config.ExtraGasPrice,
+		tc.TipGas+config.ExtraTipGas,
+		limit,
+	)
+}
+
+// SafeIdentityCard is the Safe information block before the pending
+// transaction body is known: signer and Safe address only.
+func SafeIdentityCard(network jarvisnetworks.Network, fromAddress, fromDesc, fromKind, safeAddr string) *SigningCard {
+	if network == nil && fromAddress == "" && safeAddr == "" {
+		return nil
+	}
+	card := &SigningCard{Wallet: fromKind}
+	if network != nil {
+		card.Network = network.GetName()
+	}
+	if fromAddress != "" && network != nil {
+		addr := util.GetJarvisAddress(fromAddress, network)
+		addr.Address = jarviscommon.HexToAddress(fromAddress).Hex()
+		if fromDesc != "" && !jarviscommon.IsKnownAddress(addr) {
+			addr.Desc = fromDesc
+		}
+		card.Signer = util.StyledAddress(addr)
+	}
+	if safeAddr != "" && network != nil {
+		card.Safe = &SafeCardFields{
+			Address: util.StyledAddress(util.GetJarvisAddress(safeAddr, network)),
 		}
 	}
-	u.Info("")
+	return card
 }
 
 // ConfirmSigningCard prints the card and asks the card's prompt. It returns

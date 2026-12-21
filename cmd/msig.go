@@ -183,7 +183,7 @@ or msig tx id / init tx hash for Classic targets.`,
 			return
 		}
 
-		_, _, confirmed, executed, err := cmdutil.AnalyzeAndShowMsigTxInfo(appUI, multisigContract, txid, config.Network(), cmdutil.DefaultABIResolver{}, tc.Analyzer)
+		_, _, confirmed, executed, err := cmdutil.AnalyzeAndShowMsigTxInfo(appUI, multisigContract, txid, config.Network(), cmdutil.DefaultABIResolver{}, tc.Analyzer, nil)
 		if err != nil {
 			return
 		}
@@ -846,10 +846,22 @@ func approveClassicRef(cm *walletarmy.WalletManager, a *abi.ABI, r *batchResult)
 		return
 	}
 	r.networkObj = network
+	var infoTo, infoFrom string
+	infoReported := false
+	infoCard := func() *cmdutil.SigningCard {
+		return cmdutil.EOAInfoCard(network, infoFrom, "", "", infoTo, nil, false, 0, false, 0, 0, 0)
+	}
+	fail := func(format string, args ...any) {
+		if !infoReported {
+			cmdutil.PrintKnownSigningInfo(appUI, infoCard())
+			infoReported = true
+		}
+		appUI.Error(format, args...)
+	}
 	txHash := r.initTxHash
 	txinfo, err := cm.Reader(network).TxInfoFromHash(txHash)
 	if err != nil {
-		appUI.Error("Couldn't get tx info from hash: %s. Skip.", err)
+		fail("Couldn't get tx info from hash: %s. Skip.", err)
 		r.status, r.reason = "failed", fmt.Sprintf("tx info: %s", err)
 		return
 	}
@@ -871,22 +883,29 @@ func approveClassicRef(cm *walletarmy.WalletManager, a *abi.ABI, r *batchResult)
 
 	r.msigTxID = txid.String()
 	initBlock := txinfo.Receipt.BlockNumber.Int64()
+	infoTo = msigHex
 
 	multisigContract, err := msig.NewMultisigContract(msigHex, network)
 	if err != nil {
-		appUI.Error("Couldn't interact with the contract: %s. Skip.", err)
+		fail("Couldn't interact with the contract: %s. Skip.", err)
 		r.status, r.reason = "failed", fmt.Sprintf("contract: %s", err)
 		return
 	}
 
 	from, err := GetApproverAccountFromMsig(multisigContract)
 	if err != nil {
-		appUI.Error("Couldn't read and get wallet to approve this msig. You might not have any approver wallets.")
+		fail("Couldn't read and get wallet to approve this msig. You might not have any approver wallets.")
 		r.status, r.reason = "failed", "no approver wallet"
 		return
 	}
+	infoFrom = from
 
-	_, numConf, confirmed, executed, err := cmdutil.AnalyzeAndShowMsigTxInfo(appUI, multisigContract, txid, network, cmdutil.DefaultABIResolver{}, cm.Analyzer(network))
+	_, numConf, confirmed, executed, err := cmdutil.AnalyzeAndShowMsigTxInfo(appUI, multisigContract, txid, network, cmdutil.DefaultABIResolver{}, cm.Analyzer(network), func() {
+		if !infoReported {
+			cmdutil.PrintKnownSigningInfo(appUI, infoCard())
+			infoReported = true
+		}
+	})
 	if err != nil {
 		r.status, r.reason = "failed", err.Error()
 		return
@@ -906,7 +925,7 @@ func approveClassicRef(cm *walletarmy.WalletManager, a *abi.ABI, r *batchResult)
 
 	data, err := a.Pack("confirmTransaction", txid)
 	if err != nil {
-		appUI.Error("Couldn't pack data: %s. Skip.", err)
+		fail("Couldn't pack data: %s. Skip.", err)
 		r.status, r.reason = "failed", fmt.Sprintf("pack data: %s", err)
 		return
 	}
@@ -917,7 +936,7 @@ func approveClassicRef(cm *walletarmy.WalletManager, a *abi.ABI, r *batchResult)
 
 	txType, err := cmdutil.ValidTxType(cm.Reader(network), network)
 	if err != nil {
-		appUI.Error("Couldn't determine proper tx type: %s.", err)
+		fail("Couldn't determine proper tx type: %s.", err)
 		r.status, r.reason = "failed", fmt.Sprintf("tx type: %s", err)
 		return
 	}
@@ -930,7 +949,7 @@ func approveClassicRef(cm *walletarmy.WalletManager, a *abi.ABI, r *batchResult)
 	if gasPrice == 0 {
 		gasPrice, err = cm.Reader(network).RecommendedGasPrice()
 		if err != nil {
-			appUI.Error("Couldn't get recommended gas price: %s. Skip.", err)
+			fail("Couldn't get recommended gas price: %s. Skip.", err)
 			r.status, r.reason = "failed", fmt.Sprintf("gas price: %s", err)
 			return
 		}
@@ -942,7 +961,7 @@ func approveClassicRef(cm *walletarmy.WalletManager, a *abi.ABI, r *batchResult)
 		} else {
 			tipCap, err = cm.Reader(network).GetSuggestedGasTipCap()
 			if err != nil {
-				appUI.Error("Couldn't estimate recommended gas tip: %s. Skip.", err)
+				fail("Couldn't estimate recommended gas tip: %s. Skip.", err)
 				r.status, r.reason = "failed", fmt.Sprintf("gas tip: %s", err)
 				return
 			}
@@ -950,6 +969,7 @@ func approveClassicRef(cm *walletarmy.WalletManager, a *abi.ABI, r *batchResult)
 	}
 
 	var confirmHash string
+	sawCard := false
 	minedTx, err := cm.EnsureTxWithHooks(
 		10,
 		5*time.Second,
@@ -967,7 +987,7 @@ func approveClassicRef(cm *walletarmy.WalletManager, a *abi.ABI, r *batchResult)
 		network,
 		func(tx *types.Transaction, buildError error) error {
 			if buildError != nil {
-				appUI.Error("Couldn't build tx: %s", buildError)
+				fail("Couldn't build tx: %s", buildError)
 				return buildError
 			}
 			cmdutil.SetClassicSigningNote()
@@ -982,6 +1002,7 @@ func approveClassicRef(cm *walletarmy.WalletManager, a *abi.ABI, r *batchResult)
 			if err != nil {
 				return fmt.Errorf("%w: %w", ErrUserAborted, err)
 			}
+			sawCard = true
 			return nil
 		},
 		func(broadcastedTx *types.Transaction, signError error) error {
@@ -1010,7 +1031,11 @@ func approveClassicRef(cm *walletarmy.WalletManager, a *abi.ABI, r *batchResult)
 			r.status = "broadcasted"
 			r.history = queryMsigTxHistory(cm.Reader(network), a, msigHex, txid, initBlock, network, false, numConf)
 		default:
-			appUI.Error("Failed to broadcast the tx after retries: %s.", err)
+			if sawCard {
+				appUI.Error("Failed to broadcast the tx after retries: %s.", err)
+			} else {
+				fail("Failed to broadcast the tx after retries: %s.", err)
+			}
 			r.status, r.reason = "failed", fmt.Sprintf("broadcast: %s", err)
 		}
 		return
